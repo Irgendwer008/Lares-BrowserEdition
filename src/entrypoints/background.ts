@@ -3,7 +3,12 @@ import { BlockingController } from '@/core/blocking/blockingController';
 import { systemZone } from '@/core/time/zonedTime';
 import { BrowserClock } from '@/platform/browserClock';
 import { BrowserHost, IDLE_SECONDS, isBlockPage, PageStates, type BackgroundMessage } from '@/platform/browserHost';
-import { KEYS, SessionSegmentStore, StorageGroupStore, StorageRuleStore, StorageStateStore, StorageUsageStore } from '@/platform/storage';
+import { KEYS, SessionSegmentStore, StorageGroupStore, StorageRuleStore, StorageStateStore, StorageTamperLog, StorageUsageStore } from '@/platform/storage';
+import { AlertChannelRepository } from '@/core/alerts/alertChannelRepository';
+import { AlertDelivery } from '@/core/alerts/alertDelivery';
+import { UnlockGate } from '@/core/data/unlockGate';
+import { deviceLabel, NetworkAlertSender } from '@/platform/networkAlertSender';
+import { WebCryptoCipher } from '@/platform/webCryptoCipher';
 
 /** Regular check: counts time, saves the clock, catches anything an event missed. */
 const TICK_ALARM = 'tick';
@@ -11,6 +16,11 @@ const TICK_ALARM = 'tick';
 const LIMIT_ALARM = 'limit';
 /** Chrome runs alarms at most every 30 s; Firefox accepts the same value. */
 const TICK_MINUTES = 0.5;
+/** Retry of guardian notifications that couldn't be sent (Android: WorkManager backoff). */
+const ALERT_ALARM = 'alerts';
+const ALERT_RETRY_FIRST_MILLIS = 30_000;
+const ALERT_RETRY_MAX_MILLIS = 60 * 60_000;
+const ALERT_ATTEMPTS_KEY = 'alertAttempts';
 
 export default defineBackground(() => {
   // Listeners must be registered synchronously so events wake the worker; the controller is
@@ -53,6 +63,45 @@ export default defineBackground(() => {
     await browser.alarms.create(LIMIT_ALARM, { when: Date.now() + delay });
   }
 
+  // ---- Guardian notifications ----
+  let delivery: AlertDelivery | null = null;
+  let delivering: Promise<void> | null = null;
+  let deliverAgain = false;
+
+  function alerts(): AlertDelivery {
+    if (delivery) return delivery;
+    const state = new StorageStateStore();
+    const gate = new UnlockGate(state, { wallMillis: Date.now, elapsedMillis: () => 0, bootId: () => 0 }); // only reads, never checks
+    const channels = new AlertChannelRepository(state, gate, new WebCryptoCipher());
+    delivery = new AlertDelivery(state, new StorageTamperLog(), channels, new NetworkAlertSender(), deviceLabel);
+    return delivery;
+  }
+
+  /** Sends pending tamper events; on failure retries later with growing delays. */
+  function deliverAlerts() {
+    if (delivering) {
+      deliverAgain = true; // new events while sending: one more round afterwards
+      return;
+    }
+    delivering = (async () => {
+      do {
+        deliverAgain = false;
+        const done = await alerts().deliver();
+        const { [ALERT_ATTEMPTS_KEY]: attempts = 0 } = (await browser.storage.session.get(ALERT_ATTEMPTS_KEY)) as { [ALERT_ATTEMPTS_KEY]?: number };
+        if (done) {
+          if (attempts > 0) await browser.storage.session.remove(ALERT_ATTEMPTS_KEY);
+          await browser.alarms.clear(ALERT_ALARM);
+        } else {
+          const delay = Math.min(ALERT_RETRY_FIRST_MILLIS * 2 ** attempts, ALERT_RETRY_MAX_MILLIS);
+          await browser.storage.session.set({ [ALERT_ATTEMPTS_KEY]: attempts + 1 });
+          await browser.alarms.create(ALERT_ALARM, { when: Date.now() + delay });
+        }
+      } while (deliverAgain);
+    })()
+      .catch((e) => console.error('Lares: sending guardian notifications failed', e))
+      .finally(() => (delivering = null));
+  }
+
   function syncSoon() {
     sync().catch((e) => console.error('Lares: sync failed', e));
   }
@@ -65,7 +114,10 @@ export default defineBackground(() => {
 
   browser.runtime.onInstalled.addListener(() => void ensureTick().then(syncSoon));
   browser.runtime.onStartup.addListener(() => void ensureTick().then(syncSoon));
-  browser.alarms.onAlarm.addListener(() => syncSoon());
+  browser.alarms.onAlarm.addListener((alarm) => {
+    if (alarm.name === ALERT_ALARM) deliverAlerts();
+    else syncSoon();
+  });
 
   browser.tabs.onActivated.addListener(() => syncSoon());
   browser.tabs.onUpdated.addListener((_tabId, change) => {
@@ -83,7 +135,10 @@ export default defineBackground(() => {
 
   // Rules, settings or the unlock state changed (e.g. in the options page): apply right away.
   browser.storage.onChanged.addListener((changes, area) => {
-    if (area === 'local' && (KEYS.rules in changes || KEYS.groups in changes || KEYS.appState in changes)) syncSoon();
+    if (area !== 'local') return;
+    if (KEYS.rules in changes || KEYS.groups in changes || KEYS.appState in changes) syncSoon();
+    // A new tamper event (also from the popup), or channels / "notify guardian" changed.
+    if (KEYS.tamperEvents in changes || KEYS.appState in changes) deliverAlerts();
   });
 
   browser.runtime.onMessage.addListener((message: BackgroundMessage, sender) => {
@@ -95,4 +150,5 @@ export default defineBackground(() => {
 
   void ensureTick();
   syncSoon();
+  deliverAlerts();
 });

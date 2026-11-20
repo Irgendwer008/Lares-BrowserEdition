@@ -39,7 +39,7 @@ loaded, alarm, message). Everything it needs across wake-ups lives in storage.
 | `data/` | `AppState` (settings + unlock state + tracked period), `RuleRepository`, `SettingsRepository`, `UnlockGate`, `Backup`, `SetupRequirements`, `TamperLog` |
 | `blocking/` | `UsageCounter`, `LimitWarnings`, `BlockingController` (browser-only, event-driven engine) |
 | `protection/` | Pure tamper checks (permission lost, gaps, clock / zone changes) – not wired up yet |
-| `alerts/` | Guardian notification channel configs and repository – not wired up yet |
+| `alerts/` | Guardian notification channels, message texts per language, delivery with per-channel cursor ([notifications](notifications.md)) |
 | `time/` | `Clock` interface, time-zone helpers (`Intl` instead of `java.time`) |
 
 ## Data model
@@ -58,11 +58,12 @@ Same as Android (see its architecture doc), with browser changes:
 | `storage.local` | `appState` | settings, unlock state (hashes, encrypted TOTP secret), tracked period |
 | | `rules`, `groups` | `{ nextId, items }` tables |
 | | `usage` | usage of the current period |
-| | `tamperEvents` | tamper log (not used yet) |
+| | `tamperEvents` | tamper log (events for guardian notifications) |
 | | `lastBootId` | last browser-session id |
 | `storage.session` (cleared on browser restart) | `clock` | monotonic-clock checkpoint + session id |
 | | `segment` | the time currently being counted |
-| | `visibleTabs` | tabs whose page reported being visible (split view) |
+| | `pageStates` | what pages reported: visible (split view), picture-in-picture |
+| | `alertAttempts` | failed delivery attempts (retry backoff) |
 | IndexedDB `lares-keys` | `secrets-v1` | the non-extractable AES key for secrets |
 
 Writes that read-modify-write go through `withLock` (Web Locks API), so the background script,

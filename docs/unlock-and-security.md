@@ -41,8 +41,11 @@ code and is applied right after a correct one.
 ## Moving to / from the phone
 Rules export / import use the Android file format (import only adds, so it needs no code). With an
 authenticator code, the export can include the TOTP secret encrypted with the recovery code
-(`TotpTransfer`, AES-256-GCM, compatible with Android). *Taking over* a phone's authenticator code
-from a file isn't in the UI yet – see [roadmap](roadmap.md).
+(`TotpTransfer`, AES-256-GCM, compatible with Android) – checked in both directions with the
+Android app's code (see [Development](development.md#compatibility-with-the-android-app)). The
+Android app can take over the browser's authenticator code from such a file; the browser imports
+the rules of a phone's file but can't take over its authenticator code yet (no UI) – see
+[roadmap](roadmap.md).
 
 ## Tamper protection in the browser
 An extension can't stop the user from disabling or removing it, using a private window, another
@@ -55,10 +58,9 @@ profile or another browser. The browser edition therefore:
     private windows).
   - Firefox / Zen: `policies.json` with `ExtensionSettings` → `installation_mode: "force_installed"`
     (and `DisablePrivateBrowsing`).
-- **Detection afterwards (planned):** guardian notifications for lost permissions, gaps in which
-  Lares didn't run, clock and time-zone changes, repeated wrong codes and use of the recovery code.
-  The checks exist in `core/protection`, the delivery in `core/alerts`; the browser wiring is the
-  next step.
+- **Guardian notifications** ([notifications](notifications.md)) report repeated wrong codes and use
+  of the recovery code. **Detection afterwards (next step):** lost permissions, gaps in which Lares
+  didn't run, clock and time-zone changes – the checks exist in `core/protection`.
 
 ### Known weaknesses
 - The monotonic clock can be advanced by setting the system clock forward while the background

@@ -8,7 +8,8 @@ export type Screen =
   | { name: 'add'; groupId: number | null }
   | { name: 'settings' }
   | { name: 'changeCode' }
-  | { name: 'licenses'; view: 'license' | 'libraries' };
+  | { name: 'licenses'; view: 'license' | 'libraries' }
+  | { name: 'channel'; channelId: string | null };
 
 export type Dialog =
   | { name: 'unlock' }

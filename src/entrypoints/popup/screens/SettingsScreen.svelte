@@ -3,6 +3,7 @@
 <script lang="ts">
   import { i18n } from '#i18n';
   import { BackupCodec } from '@/core/data/backup';
+  import type { AlertChannelConfig, ChannelType } from '@/core/alerts/alertChannels';
   import { resetScheduleOf } from '@/core/data/appState';
   import Button from '@/lib/ui/Button.svelte';
   import Icon from '@/lib/ui/Icon.svelte';
@@ -25,6 +26,27 @@
   const hasTotpPackage = $derived(model.state.unlock.method === 'TOTP' && model.state.unlock.totpTransfer !== null);
   let importInput: HTMLInputElement | undefined = $state();
   let showAbout = $state(false);
+  const alertsOn = $derived(settings.protections.includes('GUARDIAN_ALERTS'));
+
+  const channelName = (type: ChannelType) =>
+    type === 'TELEGRAM' ? i18n.t('channelTelegram') : type === 'NTFY' ? i18n.t('channelNtfy') : type === 'WEBHOOK' ? i18n.t('channelWebhook') : i18n.t('channelMatrix');
+
+  function channelSummary(c: AlertChannelConfig): string {
+    switch (c.type) {
+      case 'TELEGRAM':
+        return i18n.t('channelSummaryTelegram', [c.address ?? '']);
+      case 'NTFY':
+        return i18n.t('channelSummaryNtfy', [c.address ?? '']);
+      case 'MATRIX':
+        return i18n.t('channelSummaryMatrix', [c.address ?? '']);
+      case 'WEBHOOK':
+        try {
+          return new URL(c.server ?? '').host;
+        } catch {
+          return c.server ?? '';
+        }
+    }
+  }
   const SOURCE_URL = 'https://github.com/Irgendwer008/Lares-BrowserEdition';
 
   function changeCode() {
@@ -128,6 +150,28 @@
     <Switch checked={settings.warnOneMinute} label={i18n.t('settingsWarnOne')} onchange={(v) => ui.guarded(() => settingsRepo.setWarnings(settings.warnFiveMinutes, v))} />
   </div>
 
+  <h2 class="section title-s">{i18n.t('settingsGroupProtection')}</h2>
+  <div class="row">
+    <Icon name="shield" />
+    <span class="text">
+      <span class="body-l">{i18n.t('protectionAlerts')}</span>
+      <span class="body-m muted">{i18n.t('protectionAlertsDesc')}</span>
+    </span>
+    <Switch checked={alertsOn} label={i18n.t('protectionAlerts')} onchange={(v) => ui.guarded(() => settingsRepo.setProtection('GUARDIAN_ALERTS', v))} />
+  </div>
+
+  <h2 class="section title-s">{i18n.t('settingsGroupNotifications')}</h2>
+  {#if !alertsOn}
+    <p class="note body-m muted">{i18n.t('channelsDisabledHint')}</p>
+  {:else}
+    {#if settings.alertChannels.length === 0}<p class="note body-m muted">{i18n.t('channelsEmpty')}</p>{/if}
+    {#each settings.alertChannels as channel (channel.id)}
+      {@render row('send', channelName(channel.type), channelSummary(channel), () => ui.whenUnlocked(model.isUnlocked, () => ui.go({ name: 'channel', channelId: channel.id })))}
+    {/each}
+    <div class="note"><Button variant="tonal" icon="add" onclick={() => ui.go({ name: 'channel', channelId: null })}>{i18n.t('channelsAdd')}</Button></div>
+    {#if settings.alertChannels.length > 0}<p class="note body-s muted">{i18n.t('channelEditHint')}</p>{/if}
+  {/if}
+
   <h2 class="section title-s">{i18n.t('settingsGroupBackup')}</h2>
   {@render row('upload', i18n.t('backupExport'), hasTotpPackage && settings.exportIncludesTotp ? i18n.t('backupExportDesc') : i18n.t('backupExportDescNoTotp'), exportRules)}
   {#if model.state.unlock.method === 'TOTP'}
@@ -169,6 +213,7 @@
   button.row:hover { background: color-mix(in srgb, var(--on-surface) 5%, transparent); }
   .text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
   .icon-space { width: 24px; flex: none; }
+  .note { padding: 4px 16px 8px 56px; }
   .about { padding: 0 16px 8px 56px; white-space: pre-line; display: flex; flex-direction: column; gap: 8px; }
   .about a { color: var(--primary); font-weight: 500; overflow-wrap: anywhere; }
 </style>

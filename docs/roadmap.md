@@ -12,6 +12,8 @@
 - Settings: change guardian code, reset time, countdown, warnings, export / import (Android format),
   about, license (GPL full text), open-source libraries with their license texts.
 - Setup issues: private windows not allowed (required), website access (recommended).
+- Guardian notifications: Telegram, ntfy, webhook, Matrix – editor with test message, Telegram
+  chat-id detection, random ntfy topic; delivery with per-channel cursor and retries.
 - English, German, French; light and dark.
 
 Checked: 136 unit tests (all core logic, incl. the ported Android tests), type check, both builds,
@@ -19,17 +21,14 @@ Mozilla's add-on linter (0 errors), automated walkthroughs of the popup and an e
 test in Chromium.
 
 ## Next
-1. **Guardian notifications** – channel editor (Telegram, ntfy, webhook, Matrix), test message,
-   automatic delivery with retries and per-channel cursor (core is ported: `core/alerts`). Host
-   permissions for the services are requested per channel.
-2. **Tamper detection** – lost permissions (website / private-window access), gaps, browser sessions
+1. **Tamper detection** – lost permissions (website / private-window access), gaps, browser sessions
    without Lares, clock and time-zone changes, wired to the tamper log (core: `core/protection`).
    Uninstall: `runtime.setUninstallURL` can't notify without a server – evaluate.
-3. **Import with authenticator code** – take over the phone's authenticator code from an export
+2. **Import with authenticator code** – take over the phone's authenticator code from an export
    (recovery code entry), "restore from export" in the first setup.
-4. **Privacy policy** text and screen (browser version of the Android one).
-5. **Enforced installation guide** – step-by-step policies for Chrome / Firefox / Zen.
-6. Store releases: addons.mozilla.org (signing), Chrome Web Store.
+3. **Privacy policy** text and screen (browser version of the Android one).
+4. **Enforced installation guide** – step-by-step policies for Chrome / Firefox / Zen.
+5. Store releases: addons.mozilla.org (signing), Chrome Web Store.
 
 ## Ideas / later
 - Remember already shown warnings across background-script restarts (now they may be shown again).

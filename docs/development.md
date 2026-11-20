@@ -80,6 +80,22 @@ Stored data can be inspected in the background script's console:
   backup JSON) was verified against the Kotlin implementation when the core was ported; keep the
   formats unchanged.
 
+### Compatibility with the Android app
+Rules files were checked in both directions with the Android app's own code (2026-11-20):
+- **Android → browser:** `tests/fixtures/android-export.json` was written by the Android app's
+  `RuleRepository.exportBackup` + `BackupCodec` + `TotpTransfer` (a JVM unit test run with Gradle in
+  the Android project). `tests/core/data/androidInterop.test.ts` imports it: group, limits, website
+  and app rules, and the authenticator package opened with the recovery code. Also checked through
+  the UI (Settings → Import rules in the tab).
+- **Browser → Android:** a browser export (group, limits, a disabled rule, a path rule, the
+  authenticator package) was imported by the Android app's `BackupCodec.decode` +
+  `RuleRepository.importBackup`; all rules arrived and `TotpTransfer.open` returned the secret.
+
+To repeat the second check: export from the browser, then in the Android project decode the file
+with `BackupCodec.decode`, import it into `RuleRepository` with the test fakes, and open
+`guardianTotp` with `TotpTransfer.open` (run `./gradlew --offline testDebugUnitTest --tests …`
+with `ANDROID_HOME` set).
+
 ## Third-party code
 Everything bundled into the extension must be listed in `src/lib/licenses.ts` (shown in Settings →
 Open-source libraries) – a new runtime library or asset needs an entry with its license text.

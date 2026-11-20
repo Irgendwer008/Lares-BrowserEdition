@@ -1,0 +1,48 @@
+{
+    "format": "lares-rules",
+    "groups": [
+        {
+            "name": "Social",
+            "limitMinutesPerDay": 20,
+            "enabled": true
+        }
+    ],
+    "rules": [
+        {
+            "type": "APP",
+            "target": "com.instagram.android",
+            "limitMinutesPerDay": 20,
+            "enabled": true,
+            "group": "Social"
+        },
+        {
+            "type": "WEBSITE",
+            "target": "instagram.com",
+            "limitMinutesPerDay": 20,
+            "enabled": true,
+            "group": "Social"
+        },
+        {
+            "type": "WEBSITE",
+            "target": "tiktok.com",
+            "limitMinutesPerDay": null,
+            "enabled": true,
+            "group": null
+        },
+        {
+            "type": "WEBSITE",
+            "target": "youtube.com/shorts",
+            "limitMinutesPerDay": 10,
+            "enabled": true,
+            "group": null
+        },
+        {
+            "type": "APP",
+            "target": "com.reddit.frontpage",
+            "limitMinutesPerDay": 5,
+            "enabled": true,
+            "group": null
+        }
+    ],
+    "guardianTotp": "lares-totp-v1$SzlOrb4AVkWEWGCHcRm+mA==$QtzWHzoUtr9hFt7k$IyenEMzsDtyAu00KBIyErRI+s8L2SeKqJtYwGXWGnvrJK6HR"
+}

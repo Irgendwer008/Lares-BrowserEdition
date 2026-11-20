@@ -14,6 +14,7 @@ spec. These pages describe the browser edition and where it differs.
 | [Architecture](architecture.md) | Project layout, layers, data model, storage, how the pieces talk |
 | [Blocking](blocking.md) | How pages are detected, blocked and counted; split view; countdown; known limits |
 | [Unlock & security](unlock-and-security.md) | Guardian code, recovery code, unlocked mode, pause, tamper protection |
+| [Guardian notifications](notifications.md) | Telegram, ntfy, webhook, Matrix: setup, delivery, retries, permissions |
 | [User interface](ui.md) | Popup screens, design system, how it maps to the Android app |
 | [Localization](localization.md) | Languages, message files, rules |
 | [Decisions](decisions.md) | Browser-specific design decisions and their reasons |
@@ -22,4 +23,4 @@ spec. These pages describe the browser edition and where it differs.
 ## Status
 Version 0.1.0, in development. Blocking, daily limits, groups, templates, guardian code
 (password / authenticator), recovery code, unlocked mode, pause, settings and rules export / import
-work. Guardian notifications and tamper detection are not built yet – see [roadmap](roadmap.md).
+and guardian notifications work. Tamper detection is not built yet – see [roadmap](roadmap.md).
