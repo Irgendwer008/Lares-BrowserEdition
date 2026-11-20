@@ -24,6 +24,8 @@ class Ui {
   dialog = $state<Dialog | null>(null);
   snackbar = $state<string | null>(null);
   error = $state<string | null>(null);
+  /** Opened as `popup.html?tab=restore`: the first setup starts with "Restore from export". */
+  startWithRestore = false;
   private snackTimer: ReturnType<typeof setTimeout> | undefined;
   /** A loosening change that waits for the guardian code; retried after unlocking. */
   private pending: (() => Promise<void>) | null = null;

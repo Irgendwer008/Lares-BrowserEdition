@@ -26,7 +26,7 @@
   {#if !model.loaded}
     <div></div>
   {:else if setupMode}
-    <SetupScreen mode={setupMode} onfinish={() => ui.go({ name: 'home' })} />
+    <SetupScreen mode={setupMode} {inTab} startWithRestore={ui.startWithRestore} onfinish={() => ui.go({ name: 'home' })} />
   {:else if ui.screen.name === 'changeCode'}
     <SetupScreen mode="CHANGE" onfinish={() => ui.go({ name: 'settings' })} oncancel={() => ui.go({ name: 'settings' })} />
   {:else if ui.screen.name === 'add'}

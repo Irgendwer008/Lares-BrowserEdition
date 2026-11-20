@@ -42,10 +42,17 @@ code and is applied right after a correct one.
 Rules export / import use the Android file format (import only adds, so it needs no code). With an
 authenticator code, the export can include the TOTP secret encrypted with the recovery code
 (`TotpTransfer`, AES-256-GCM, compatible with Android) – checked in both directions with the
-Android app's code (see [Development](development.md#compatibility-with-the-android-app)). The
-Android app can take over the browser's authenticator code from such a file; the browser imports
-the rules of a phone's file but can't take over its authenticator code yet (no UI) – see
-[roadmap](roadmap.md).
+Android app's code (see [Development](development.md#compatibility-with-the-android-app)). Taking
+over the authenticator code works both ways, as in the Android app:
+- **First setup → "Restore from export"** (on the method screen; continues in a tab, since the file
+  picker would close the popup): pick the file, enter the old device's recovery code → rules and the
+  same authenticator code (and recovery code); setup completes, unlocked for 10 minutes. Without a
+  package in the file, or when cancelled, the rules stay imported and a code is set up as usual.
+- **Settings → Import rules** with a package that isn't this browser's own: while unlocked, Lares
+  asks "Keep current" or "Use the file's" (then the recovery code); while locked, a note says the
+  current code stays.
+
+Passwords don't move (only a hash exists).
 
 ## Tamper protection in the browser
 An extension can't stop the user from disabling or removing it, using a private window, another

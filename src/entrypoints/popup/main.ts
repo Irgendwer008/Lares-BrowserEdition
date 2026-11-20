@@ -20,6 +20,7 @@ async function start() {
   const model = new LaresModel(await createServices());
   setModel(model);
   if (params.get('tab') === 'settings') ui.go({ name: 'settings' });
+  ui.startWithRestore = params.get('tab') === 'restore';
   // Fresh usage numbers when the popup opens.
   void browser.runtime.sendMessage({ type: 'sync' }).catch(() => {});
   mount(App, { target: document.getElementById('app')!, props: { inTab } });

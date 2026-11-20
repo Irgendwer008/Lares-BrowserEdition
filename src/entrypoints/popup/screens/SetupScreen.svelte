@@ -8,6 +8,8 @@
   import { i18n } from '#i18n';
   import { renderSVG } from 'uqr';
   import { CodeRequiredError } from '@/core/data/appState';
+  import { BackupCodec } from '@/core/data/backup';
+  import TotpTakeOverDialog from '../dialogs/TotpTakeOverDialog.svelte';
   import { UnlockManager, type TotpSetup } from '@/core/unlock/unlockManager';
   import Button from '@/lib/ui/Button.svelte';
   import OptionCard from '@/lib/ui/OptionCard.svelte';
@@ -16,13 +18,61 @@
   import { uiLocale } from '@/lib/timeFormat';
   import { ui, useModel } from '../ui.svelte';
 
-  let { mode, onfinish, oncancel }: { mode: 'FIRST' | 'RECOVERY' | 'CHANGE'; onfinish: () => void; oncancel?: () => void } = $props();
+  let {
+    mode,
+    onfinish,
+    oncancel,
+    inTab = false,
+    startWithRestore = false,
+  }: { mode: 'FIRST' | 'RECOVERY' | 'CHANGE'; onfinish: () => void; oncancel?: () => void; inTab?: boolean; startWithRestore?: boolean } = $props();
   const model = useModel();
   const unlock = model.services.unlock;
 
-  type Step = 'intro' | 'method' | 'password' | 'totp' | 'recovery';
+  type Step = 'intro' | 'method' | 'password' | 'totp' | 'recovery' | 'restore';
   // svelte-ignore state_referenced_locally
-  let step = $state<Step>(mode === 'FIRST' ? 'intro' : 'method');
+  let step = $state<Step>(mode !== 'FIRST' ? 'method' : startWithRestore ? 'restore' : 'intro');
+
+  // Restore from export (first setup only): rules + the other device's authenticator code.
+  let restoreSealed = $state<string | null>(null);
+  let restoreNotice = $state<string | null>(null);
+  let restoreError = $state<string | null>(null);
+  let restoreInput: HTMLInputElement | undefined = $state();
+
+  function startRestore() {
+    // In the popup the file picker would close it (Firefox): continue in a tab.
+    if (!inTab) {
+      void browser.tabs.create({ url: browser.runtime.getURL('/popup.html?tab=restore') }).then(() => window.close());
+      return;
+    }
+    restoreError = null;
+    step = 'restore';
+  }
+
+  async function restoreFile(e: Event) {
+    const file = (e.currentTarget as HTMLInputElement).files?.[0];
+    if (restoreInput) restoreInput.value = '';
+    if (!file) return;
+    let backup;
+    try {
+      backup = BackupCodec.decode(await file.text());
+    } catch {
+      restoreError = i18n.t('setupRestoreFailed');
+      return;
+    }
+    await model.services.rules.importBackup(backup);
+    if (backup.guardianTotp === null) {
+      restoreNotice = i18n.t('setupRestoreNoTotp');
+      step = 'method';
+      return;
+    }
+    restoreSealed = backup.guardianTotp;
+  }
+
+  function restoreCancelled() {
+    restoreSealed = null;
+    restoreNotice = i18n.t('setupRestoreCancelled');
+    step = 'method';
+  }
   let busy = $state(false);
 
   // Password
@@ -118,13 +168,27 @@
     <h1 class="headline">{i18n.t('setupIntroTitle')}</h1>
     <p class="body-l pre">{i18n.t('setupIntroBody')}</p>
     <Button full onclick={() => (step = 'method')}>{i18n.t('setupIntroStart')}</Button>
+  {:else if step === 'restore'}
+    <h1 class="headline">{i18n.t('setupRestore')}</h1>
+    <p class="body-l">{i18n.t('setupRestorePick')}</p>
+    {#if restoreError}<p class="body-m error-text">{restoreError}</p>{/if}
+    <input bind:this={restoreInput} type="file" accept="application/json,.json" hidden onchange={restoreFile} />
+    <div class="row">
+      <Button variant="text" onclick={() => (step = 'method')}>{i18n.t('back')}</Button>
+      <Button icon="upload" onclick={() => restoreInput?.click()}>{i18n.t('setupRestoreChooseFile')}</Button>
+    </div>
   {:else if step === 'method'}
+    {#if restoreNotice}<p class="notice body-m">{restoreNotice}</p>{/if}
     {#if mode === 'RECOVERY'}<p class="notice body-m">{i18n.t('setupReSetupNotice')}</p>{/if}
     {#if mode === 'CHANGE'}<p class="notice body-m">{i18n.t('setupChangeNotice')}</p>{/if}
     <h1 class="headline">{i18n.t('setupMethodTitle')}</h1>
     <p class="body-l">{i18n.t('setupMethodBody')}</p>
     <OptionCard title={i18n.t('setupMethodPasswordTitle')} description={i18n.t('setupMethodPasswordDesc')} onclick={() => (step = 'password')} />
     <OptionCard title={i18n.t('setupMethodTotpTitle')} description={i18n.t('setupMethodTotpDesc')} onclick={startTotp} />
+    {#if mode === 'FIRST'}
+      <Button variant="outlined" full icon="upload" onclick={startRestore}>{i18n.t('setupRestore')}</Button>
+      {#if !inTab}<p class="body-s muted">{i18n.t('setupRestoreOpenTab')}</p>{/if}
+    {/if}
     <div class="row">
       {#if mode === 'FIRST'}<Button variant="text" onclick={() => (step = 'intro')}>{i18n.t('back')}</Button>{/if}
       {#if mode === 'CHANGE'}<Button variant="text" onclick={() => oncancel?.()}>{i18n.t('cancel')}</Button>{/if}
@@ -169,6 +233,10 @@
     <Button full disabled={!stored || busy} onclick={finish}>{i18n.t('setupFinish')}</Button>
   {/if}
 </div>
+
+{#if restoreSealed}
+  <TotpTakeOverDialog title={i18n.t('setupRestore')} body={i18n.t('setupRestoreBody')} sealed={restoreSealed} onrestored={onfinish} oncancel={restoreCancelled} />
+{/if}
 
 <style>
   .setup { display: flex; flex-direction: column; gap: 16px; padding: 24px 20px; }

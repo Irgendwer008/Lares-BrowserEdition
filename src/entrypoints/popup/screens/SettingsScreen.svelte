@@ -10,6 +10,8 @@
   import type { IconName } from '@/lib/ui/icons';
   import Switch from '@/lib/ui/Switch.svelte';
   import TopBar from '@/lib/ui/TopBar.svelte';
+  import Dialog from '@/lib/ui/Dialog.svelte';
+  import TotpTakeOverDialog from '../dialogs/TotpTakeOverDialog.svelte';
   import TimeField from '@/lib/ui/TimeField.svelte';
   import { formatMinuteOfDay } from '@/lib/timeFormat';
   import { ui, useModel } from '../ui.svelte';
@@ -26,6 +28,10 @@
   const hasTotpPackage = $derived(model.state.unlock.method === 'TOTP' && model.state.unlock.totpTransfer !== null);
   let importInput: HTMLInputElement | undefined = $state();
   let showAbout = $state(false);
+  /** Authenticator package from an imported file: first the choice, then the recovery code. */
+  let totpChoice = $state<string | null>(null);
+  let totpTakeOver = $state<string | null>(null);
+  const currentMethod = $derived(model.state.unlock.method === 'TOTP' ? i18n.t('setupMethodTotpTitle') : i18n.t('setupMethodPasswordTitle'));
   const alertsOn = $derived(settings.protections.includes('GUARDIAN_ALERTS'));
 
   const channelName = (type: ChannelType) =>
@@ -81,14 +87,21 @@
     const file = (e.currentTarget as HTMLInputElement).files?.[0];
     if (!file) return;
     try {
-      const result = await model.services.rules.importBackup(BackupCodec.decode(await file.text()));
-      ui.snack(
-        i18n.t('backupImported', [
-          i18n.t('backupImportedRules', result.rulesAdded),
-          i18n.t('backupImportedGroups', result.groupsAdded),
-          i18n.t('backupImportedSkipped', result.skipped),
-        ]),
-      );
+      const backup = BackupCodec.decode(await file.text());
+      const result = await model.services.rules.importBackup(backup);
+      const imported = i18n.t('backupImported', [
+        i18n.t('backupImportedRules', result.rulesAdded),
+        i18n.t('backupImportedGroups', result.groupsAdded),
+        i18n.t('backupImportedSkipped', result.skipped),
+      ]);
+      // The file also carries an authenticator code (not this browser's own): offer to switch to it.
+      const sealed = backup.guardianTotp;
+      if (sealed !== null && sealed !== model.state.unlock.totpTransfer) {
+        if (model.isUnlocked) {
+          ui.snack(imported);
+          totpChoice = sealed;
+        } else ui.snack(`${imported} ${i18n.t('backupTotpLocked')}`);
+      } else ui.snack(imported);
     } catch {
       ui.snack(i18n.t('backupImportFailed'));
     } finally {
@@ -199,6 +212,25 @@
   {@render row('description', i18n.t('licenseTitle'), i18n.t('licenseSummary'), () => ui.go({ name: 'licenses', view: 'license' }))}
   {@render row('code', i18n.t('librariesTitle'), i18n.t('librariesSummary'), () => ui.go({ name: 'licenses', view: 'libraries' }))}
 </div>
+
+{#if totpChoice}
+  <Dialog title={i18n.t('backupTotpChoiceTitle')} icon="key" onclose={() => (totpChoice = null)}>
+    <p>{i18n.t('backupTotpChoiceBody', [currentMethod])}</p>
+    {#snippet actions()}
+      <Button variant="text" onclick={() => (totpChoice = null)}>{i18n.t('backupTotpKeep')}</Button>
+      <Button onclick={() => { totpTakeOver = totpChoice; totpChoice = null; }}>{i18n.t('backupTotpUseFile')}</Button>
+    {/snippet}
+  </Dialog>
+{/if}
+{#if totpTakeOver}
+  <TotpTakeOverDialog
+    title={i18n.t('backupTotpFoundTitle')}
+    body={i18n.t('backupTotpFoundBody')}
+    sealed={totpTakeOver}
+    onrestored={() => { totpTakeOver = null; ui.snack(i18n.t('backupTotpRestored')); }}
+    oncancel={() => (totpTakeOver = null)}
+  />
+{/if}
 
 <style>
   .content { display: flex; flex-direction: column; padding: 0 0 24px; }

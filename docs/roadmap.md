@@ -6,7 +6,9 @@
   (incl. split view), idle / lock detection, daily reset with monotonic periods.
 - Countdown in the last 5 minutes; optional warning notifications.
 - Media with sound and picture-in-picture (Chrome) count toward limits, also in the background.
-- Setup: password or authenticator app (QR), recovery code (copy / save), first setup ends unlocked.
+- Setup: password or authenticator app (QR), recovery code (copy / save), first setup ends unlocked;
+  "Restore from export" takes over rules and the authenticator code of a phone or another browser.
+- Import with an authenticator code: keep the current code or take over the file's (recovery code).
 - Unlock dialog with waiting times; unlocked mode (10 min); pause; tighten / loosen rules with
   "enter code and retry".
 - Settings: change guardian code, reset time, countdown, warnings, export / import (Android format),
@@ -24,11 +26,9 @@ test in Chromium.
 1. **Tamper detection** – lost permissions (website / private-window access), gaps, browser sessions
    without Lares, clock and time-zone changes, wired to the tamper log (core: `core/protection`).
    Uninstall: `runtime.setUninstallURL` can't notify without a server – evaluate.
-2. **Import with authenticator code** – take over the phone's authenticator code from an export
-   (recovery code entry), "restore from export" in the first setup.
-3. **Privacy policy** text and screen (browser version of the Android one).
-4. **Enforced installation guide** – step-by-step policies for Chrome / Firefox / Zen.
-5. Store releases: addons.mozilla.org (signing), Chrome Web Store.
+2. **Privacy policy** text and screen (browser version of the Android one).
+3. **Enforced installation guide** – step-by-step policies for Chrome / Firefox / Zen.
+4. Store releases: addons.mozilla.org (signing), Chrome Web Store.
 
 ## Ideas / later
 - Remember already shown warnings across background-script restarts (now they may be shown again).
