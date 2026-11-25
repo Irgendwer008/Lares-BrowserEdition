@@ -6,6 +6,7 @@ import type { GroupStore, RuleStore } from '@/core/data/ruleRepository';
 import type { TamperEvent, TamperEventType, TamperLog } from '@/core/data/tamperLog';
 import type { Rule, RuleGroup } from '@/core/policy/rule';
 import { Mutex } from '@/core/unlock/mutex';
+import { EMPTY_PROTECTION_RECORD, type ProtectionRecord, type ProtectionStore } from '@/core/protection/protectionMonitor';
 
 type Area = 'local' | 'session';
 
@@ -17,6 +18,7 @@ export const KEYS = {
   tamperEvents: 'tamperEvents',
   usage: 'usage',
   segment: 'segment',
+  protection: 'protection',
 } as const;
 
 const fallbackMutexes = new Map<string, Mutex>();
@@ -208,6 +210,16 @@ export class StorageUsageStore implements UsageStore {
   subscribe(listener: (usage: UsageSnapshot | null) => void): Unsubscribe {
     void this.load().then(listener);
     return watch('local', KEYS.usage, (raw) => listener((raw as UsageSnapshot | undefined) ?? null));
+  }
+}
+
+/** Bookkeeping of the protection monitor (Android: ProtectionStore, its own SharedPreferences). */
+export class StorageProtectionStore implements ProtectionStore {
+  async load(): Promise<ProtectionRecord> {
+    return { ...EMPTY_PROTECTION_RECORD, ...((await read<ProtectionRecord>('local', KEYS.protection)) ?? {}) };
+  }
+  save(record: ProtectionRecord): Promise<void> {
+    return write('local', KEYS.protection, record);
   }
 }
 

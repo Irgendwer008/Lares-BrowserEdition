@@ -38,7 +38,7 @@ loaded, alarm, message). Everything it needs across wake-ups lives in storage.
 | `unlock/` | `UnlockManager` (setup, unlock, pause), `PasswordHasher` (PBKDF2), `Totp`, `RecoveryCode`, `TotpTransfer`, `AttemptPolicy`, `Base32` |
 | `data/` | `AppState` (settings + unlock state + tracked period), `RuleRepository`, `SettingsRepository`, `UnlockGate`, `Backup`, `SetupRequirements`, `TamperLog` |
 | `blocking/` | `UsageCounter`, `LimitWarnings`, `BlockingController` (browser-only, event-driven engine) |
-| `protection/` | Pure tamper checks (permission lost, gaps, clock / zone changes) – not wired up yet |
+| `protection/` | Tamper checks and `ProtectionMonitor` (add-on turned off, permissions lost, clock / zone changes) – see [Unlock & security](unlock-and-security.md#tamper-detection) |
 | `alerts/` | Guardian notification channels, message texts per language, delivery with per-channel cursor ([notifications](notifications.md)) |
 | `time/` | `Clock` interface, time-zone helpers (`Intl` instead of `java.time`) |
 
@@ -60,6 +60,7 @@ Same as Android (see its architecture doc), with browser changes:
 | | `usage` | usage of the current period |
 | | `tamperEvents` | tamper log (events for guardian notifications) |
 | | `lastBootId` | last browser-session id |
+| | `protection` | tamper-detection bookkeeping: working permissions, last heartbeat, clock offset, zone |
 | `storage.session` (cleared on browser restart) | `clock` | monotonic-clock checkpoint + session id |
 | | `segment` | the time currently being counted |
 | | `pageStates` | what pages reported: visible (split view), picture-in-picture |

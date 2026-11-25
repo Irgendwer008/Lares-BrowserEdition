@@ -3,7 +3,18 @@ import { BlockingController } from '@/core/blocking/blockingController';
 import { systemZone } from '@/core/time/zonedTime';
 import { BrowserClock } from '@/platform/browserClock';
 import { BrowserHost, IDLE_SECONDS, isBlockPage, PageStates, type BackgroundMessage } from '@/platform/browserHost';
-import { KEYS, SessionSegmentStore, StorageGroupStore, StorageRuleStore, StorageStateStore, StorageTamperLog, StorageUsageStore } from '@/platform/storage';
+import {
+  KEYS,
+  SessionSegmentStore,
+  StorageGroupStore,
+  StorageProtectionStore,
+  StorageRuleStore,
+  StorageStateStore,
+  StorageTamperLog,
+  StorageUsageStore,
+} from '@/platform/storage';
+import { ProtectionMonitor, type StartKind } from '@/core/protection/protectionMonitor';
+import { grantedPermissions } from '@/platform/permissions';
 import { AlertChannelRepository } from '@/core/alerts/alertChannelRepository';
 import { AlertDelivery } from '@/core/alerts/alertDelivery';
 import { UnlockGate } from '@/core/data/unlockGate';
@@ -25,7 +36,10 @@ const ALERT_ATTEMPTS_KEY = 'alertAttempts';
 export default defineBackground(() => {
   // Listeners must be registered synchronously so events wake the worker; the controller is
   // created lazily on the first event.
-  let controller: Promise<{ controller: BlockingController; clock: BrowserClock }> | null = null;
+  let controller: Promise<{ controller: BlockingController; clock: BrowserClock; monitor: ProtectionMonitor }> | null = null;
+  // Set by the browser's events right after start: a browser start / install / update is a normal
+  // break; a new session without them means the add-on itself was turned off and on (or reloaded).
+  let browserStarted = false;
   let limitTimer: ReturnType<typeof setTimeout> | undefined;
 
   function setup() {
@@ -42,9 +56,31 @@ export default defineBackground(() => {
         new BrowserHost(),
         systemZone,
       );
-      return { controller: c, clock };
+      const monitor = new ProtectionMonitor(clock, new StorageStateStore(), new StorageTamperLog(), new StorageProtectionStore(), {
+        granted: grantedPermissions,
+        inUse: async () => (await browser.idle.queryState(IDLE_SECONDS)) === 'active',
+        zone: systemZone,
+      });
+      void startProtection(clock, monitor);
+      return { controller: c, clock, monitor };
     })();
     return controller;
+  }
+
+  /** Decides how the background script started, then runs the start checks (once per wake-up). */
+  async function startProtection(clock: BrowserClock, monitor: ProtectionMonitor) {
+    let kind: StartKind = 'RESUMED';
+    if (clock.newSession) {
+      // onStartup / onInstalled fire shortly after the script loads; give them a moment.
+      await new Promise((resolve) => setTimeout(resolve, 3000));
+      kind = browserStarted ? 'BROWSER_START' : 'RESTARTED';
+    }
+    await monitor.start(kind).catch((e) => console.error('Lares: protection check failed', e));
+  }
+
+  async function checkProtection() {
+    const { monitor } = await setup();
+    await monitor.check().catch((e) => console.error('Lares: protection check failed', e));
   }
 
   async function sync() {
@@ -112,11 +148,20 @@ export default defineBackground(() => {
 
   browser.idle.setDetectionInterval(IDLE_SECONDS);
 
-  browser.runtime.onInstalled.addListener(() => void ensureTick().then(syncSoon));
-  browser.runtime.onStartup.addListener(() => void ensureTick().then(syncSoon));
+  browser.runtime.onInstalled.addListener(() => {
+    browserStarted = true;
+    void ensureTick().then(syncSoon);
+  });
+  browser.runtime.onStartup.addListener(() => {
+    browserStarted = true;
+    void ensureTick().then(syncSoon);
+  });
+  browser.permissions.onRemoved.addListener(() => void checkProtection());
+  browser.permissions.onAdded.addListener(() => void checkProtection());
   browser.alarms.onAlarm.addListener((alarm) => {
     if (alarm.name === ALERT_ALARM) deliverAlerts();
     else syncSoon();
+    if (alarm.name === TICK_ALARM) void checkProtection();
   });
 
   browser.tabs.onActivated.addListener(() => syncSoon());

@@ -16,6 +16,8 @@
 - Setup issues: private windows not allowed (required), website access (recommended).
 - Guardian notifications: Telegram, ntfy, webhook, Matrix – editor with test message, Telegram
   chat-id detection, random ntfy topic; delivery with per-channel cursor and retries.
+- Tamper detection: add-on turned off (minutes), website / private-window access lost, clock and
+  time-zone changes – reported to the guardian.
 - English, German, French; light and dark.
 
 Checked: 136 unit tests (all core logic, incl. the ported Android tests), type check, both builds,
@@ -23,12 +25,9 @@ Mozilla's add-on linter (0 errors), automated walkthroughs of the popup and an e
 test in Chromium.
 
 ## Next
-1. **Tamper detection** – lost permissions (website / private-window access), gaps, browser sessions
-   without Lares, clock and time-zone changes, wired to the tamper log (core: `core/protection`).
-   Uninstall: `runtime.setUninstallURL` can't notify without a server – evaluate.
-2. **Privacy policy** text and screen (browser version of the Android one).
-3. **Enforced installation guide** – step-by-step policies for Chrome / Firefox / Zen.
-4. Store releases: addons.mozilla.org (signing), Chrome Web Store.
+1. **Privacy policy** text and screen (browser version of the Android one).
+2. **Enforced installation guide** – step-by-step policies for Chrome / Firefox / Zen.
+3. Store releases: addons.mozilla.org (signing), Chrome Web Store.
 
 ## Ideas / later
 - Remember already shown warnings across background-script restarts (now they may be shown again).

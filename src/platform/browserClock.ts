@@ -28,6 +28,8 @@ export class BrowserClock implements Clock {
     private readonly session: number,
     private readonly baseElapsed: number,
     private readonly basePerf: number,
+    /** True if this context started a new session (session storage was empty). */
+    readonly newSession = false,
   ) {}
 
   /** Safe to call from several contexts at once (one new session id per browser session). */
@@ -45,7 +47,7 @@ export class BrowserClock implements Clock {
     const { [LAST_BOOT_KEY]: last } = (await browser.storage.local.get(LAST_BOOT_KEY)) as { [LAST_BOOT_KEY]?: number };
     const bootId = (last ?? 0) + 1;
     await browser.storage.local.set({ [LAST_BOOT_KEY]: bootId });
-    const clock = new BrowserClock(bootId, 0, perf);
+    const clock = new BrowserClock(bootId, 0, perf, true);
     await clock.checkpoint();
     return clock;
   }

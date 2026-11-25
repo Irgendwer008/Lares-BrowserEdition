@@ -65,9 +65,26 @@ profile or another browser. The browser edition therefore:
     private windows).
   - Firefox / Zen: `policies.json` with `ExtensionSettings` → `installation_mode: "force_installed"`
     (and `DisablePrivateBrowsing`).
-- **Guardian notifications** ([notifications](notifications.md)) report repeated wrong codes and use
-  of the recovery code. **Detection afterwards (next step):** lost permissions, gaps in which Lares
-  didn't run, clock and time-zone changes – the checks exist in `core/protection`.
+- **Detection afterwards**, reported through [guardian notifications](notifications.md) – see
+  "Tamper detection" below.
+
+## Tamper detection
+`core/protection/protectionMonitor.ts`, run by the background script at every start, every 30 s
+(alarm) and when permissions change. Events are recorded only while Lares is set up and **locked**
+(changes in unlocked mode are the guardian's); the bookkeeping (`storage.local` → `protection`) is
+updated always, so nothing done while unlocked is reported later.
+
+| Event | Detected when | Notes |
+|---|---|---|
+| **Turned off** (`PROTECTION_GAP`, `reason=extension`) | The background script starts with empty session storage although the browser didn't start, install or update (no `runtime.onStartup` / `onInstalled` within 3 s) – the add-on was turned off and on again, or reloaded. Reports the minutes since the last heartbeat (from 1 minute). | Browser restarts, sleep and the normal suspension of the background script are never reported – a browser has no clean-shutdown signal, so gaps within a session can't be told apart from sleep. |
+| **Permission lost** (`PERMISSION_REVOKED`) | Website access or "allowed in private windows" was working at the last check and is gone now. | Never granted = setup issue, not tampering. Chrome reloads the add-on when private-window access changes; the permission check still reports it. |
+| **Clock changed** (`CLOCK_CHANGED`) | wall clock − monotonic clock moved by more than 2 minutes within a browser session. | Setting the clock back is always caught; setting it forward only while the background script runs (see known weaknesses). |
+| **Time zone changed** (`TIMEZONE_CHANGED`) | The system time zone differs from the last check. | |
+| **Repeated wrong code**, **recovery code used** | By the unlock logic (see above). | |
+
+Not detectable: uninstalling (nothing runs afterwards; `runtime.setUninstallURL` would need a
+server), browser sessions without Lares (other profiles / browsers), and an add-on that stays turned
+off – it's reported once it runs again. Enforced installation (above) prevents the first and last.
 
 ### Known weaknesses
 - The monotonic clock can be advanced by setting the system clock forward while the background

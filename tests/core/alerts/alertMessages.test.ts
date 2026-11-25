@@ -28,6 +28,10 @@ test('details and plurals per language', () => {
   expect(one('fr', event(1, 'PROTECTION_GAP'))).toBe('Lares : Le navigateur a été utilisé sans que Lares fonctionne');
   expect(one('de', event(1, 'TIMEZONE_CHANGED', 'from=Europe/Berlin;to=America/New_York'))).toBe('Lares: Die Zeitzone wurde von Europe/Berlin auf America/New_York geändert');
   expect(one('en-GB', event(1, 'PERMISSION_REVOKED'))).toBe('Lares: A permission of Lares was removed');
+  expect(one('en', event(1, 'PERMISSION_REVOKED', 'permission=INCOGNITO_ACCESS'))).toBe('Lares: Lares is no longer allowed in private windows');
+  expect(one('de', event(1, 'PERMISSION_REVOKED', 'permission=HOST_ACCESS'))).toBe('Lares: Lares hat den Zugriff auf Websites verloren (Countdown, geteilte Ansicht, Bild-im-Bild)');
+  expect(one('en', event(1, 'PROTECTION_GAP', 'minutes=25;reason=extension'))).toBe('Lares: Lares was turned off for 25 minutes');
+  expect(one('fr', event(1, 'PROTECTION_GAP', 'minutes=1;reason=extension'))).toBe('Lares : Lares a été désactivé pendant 1 minute');
   expect(one('xx', event(1, 'RECOVERY_CODE_USED'))).toBe('Lares: The recovery code was used'); // unknown → English
 });
 

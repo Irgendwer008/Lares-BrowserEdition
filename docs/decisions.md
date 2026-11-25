@@ -34,6 +34,7 @@ are in the Android repo's `docs/decisions.md` and apply here unchanged.
 | Secrets encrypted with a non-extractable WebCrypto key in IndexedDB | Closest browser equivalent of the Android Keystore |
 | Tamper protection loose by default; enforced install documented (browser policies) | An extension can't prevent its own removal; policies can, with admin rights |
 | No email (SMTP) guardian channel | Extensions can't open raw sockets; Telegram, ntfy, webhook and Matrix remain |
+| "Turned off" = new session without browser start / install / update; gaps within a session aren't reported | A browser has no clean-shutdown signal and suspends the background script (also during sleep) – only the add-on's own restart is a reliable sign; no false alarms after sleep or overnight |
 | Firefox `data_collection_permissions: none` | Nothing is collected or sent to the developers |
 
 ## UI

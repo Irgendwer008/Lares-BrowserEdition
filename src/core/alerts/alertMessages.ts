@@ -18,7 +18,10 @@ interface Texts {
   eventsTitle: Plural; // $1 = count
   footer: string; // $1 = browser / system
   permission: string;
+  permissionIncognito: string;
+  permissionHost: string;
   stopped: Plural; // $1 = minutes
+  turnedOff: Plural; // $1 = minutes
   sessionsWithout: string;
   clock: string;
   clockForward: Plural;
@@ -36,6 +39,9 @@ const TEXTS: Record<AlertLanguage, Texts> = {
     eventsTitle: { one: 'Lares: $1 protection event', other: 'Lares: $1 protection events' },
     footer: 'Browser: $1',
     permission: 'A permission of Lares was removed',
+    permissionIncognito: 'Lares is no longer allowed in private windows',
+    permissionHost: 'Lares lost its access to websites (countdown, split view, picture-in-picture)',
+    turnedOff: { one: 'Lares was turned off for $1 minute', other: 'Lares was turned off for $1 minutes' },
     stopped: {
       one: 'Lares was not running for $1 minute while the browser was in use',
       other: 'Lares was not running for $1 minutes while the browser was in use',
@@ -55,6 +61,9 @@ const TEXTS: Record<AlertLanguage, Texts> = {
     eventsTitle: { one: 'Lares: $1 Schutz-Ereignis', other: 'Lares: $1 Schutz-Ereignisse' },
     footer: 'Browser: $1',
     permission: 'Eine Berechtigung von Lares wurde entzogen',
+    permissionIncognito: 'Lares ist in privaten Fenstern nicht mehr erlaubt',
+    permissionHost: 'Lares hat den Zugriff auf Websites verloren (Countdown, geteilte Ansicht, Bild-im-Bild)',
+    turnedOff: { one: 'Lares war $1 Minute ausgeschaltet', other: 'Lares war $1 Minuten ausgeschaltet' },
     stopped: {
       one: 'Lares lief $1 Minute nicht, während der Browser benutzt wurde',
       other: 'Lares lief $1 Minuten nicht, während der Browser benutzt wurde',
@@ -74,6 +83,9 @@ const TEXTS: Record<AlertLanguage, Texts> = {
     eventsTitle: { one: 'Lares : $1 événement de protection', other: 'Lares : $1 événements de protection' },
     footer: 'Navigateur : $1',
     permission: 'Une autorisation de Lares a été retirée',
+    permissionIncognito: 'Lares n’est plus autorisé dans les fenêtres privées',
+    permissionHost: 'Lares a perdu l’accès aux sites (compte à rebours, vue partagée, image dans l’image)',
+    turnedOff: { one: 'Lares a été désactivé pendant $1 minute', other: 'Lares a été désactivé pendant $1 minutes' },
     stopped: {
       one: 'Lares n’a pas fonctionné pendant $1 minute alors que le navigateur était utilisé',
       other: 'Lares n’a pas fonctionné pendant $1 minutes alors que le navigateur était utilisé',
@@ -121,10 +133,11 @@ function describe(lang: AlertLanguage, event: TamperEvent): string {
   };
   switch (event.type) {
     case 'PERMISSION_REVOKED':
-      return t.permission;
+      return d.get('permission') === 'INCOGNITO_ACCESS' ? t.permissionIncognito : d.get('permission') === 'HOST_ACCESS' ? t.permissionHost : t.permission;
     case 'PROTECTION_GAP': {
       const minutes = num('minutes');
-      return minutes !== null ? plural(lang, t.stopped, minutes) : t.sessionsWithout;
+      if (minutes === null) return t.sessionsWithout;
+      return plural(lang, d.get('reason') === 'extension' ? t.turnedOff : t.stopped, minutes);
     }
     case 'CLOCK_CHANGED': {
       const minutes = num('minutes');

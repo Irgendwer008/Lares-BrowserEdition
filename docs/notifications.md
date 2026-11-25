@@ -39,9 +39,9 @@ requests without it. Saving a channel never asks – in Firefox a permission pro
 popup. If a test fails because the browser blocked the request, the editor says so.
 
 ## Events
-Currently reported: repeated wrong guardian code (3rd wrong code, then every 5th) and use of the
-recovery code. Tamper detection (permissions lost, gaps, clock and time-zone changes) is next – see
-[roadmap](roadmap.md); its texts are already in `alertMessages.ts`.
+Repeated wrong guardian code (3rd wrong code, then every 5th), use of the recovery code, Lares turned
+off (with minutes), website or private-window access lost, clock set forward / back (minutes), time
+zone changed – see [Unlock & security](unlock-and-security.md#tamper-detection).
 
 ## Privacy
 A message contains the event, its time and the browser / operating system name. It goes only to the
