@@ -19,6 +19,7 @@ spec. These pages describe the browser edition and where it differs.
 | [Localization](localization.md) | Languages, message files, rules |
 | [Decisions](decisions.md) | Browser-specific design decisions and their reasons |
 | [Status & roadmap](roadmap.md) | What works, what's missing, known limits |
+| [Privacy policy](privacy-policy.md) | What is stored, what is read and why, what is sent – for users and store listings |
 
 ## Status
 Version 0.1.0, in development. Blocking, daily limits, groups, templates, guardian code

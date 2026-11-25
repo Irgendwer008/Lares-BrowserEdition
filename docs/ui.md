@@ -12,6 +12,7 @@ popup can't work (file import: the file picker would close it), the same UI open
 | `AddRuleScreen` | Tabs: templates (as group or single rules, limit), website (+ limit), new group. "Add to group" mode from a group card | `AddRuleScreen` |
 | `SettingsScreen` | Guardian code, reset time, countdown, warnings, export / import (+ include authenticator code), notify guardian + notification channels, about, privacy, license, open-source libraries | `SettingsScreen` |
 | `ChannelScreen` | Add / edit a guardian notification channel: service, help, fields, message language, test message, detect chat id, random topic, delete | `ChannelEditorScreen` |
+| `PrivacyScreen` | Privacy policy (`privacyBody`, same content as `docs/privacy-policy.md`, shorter) | privacy screen |
 | `LicensesScreen` | Lares' license (GPL summary + full text from `LICENSE`) or the shipped libraries with version, author, license, links and license text (`lib/licenses.ts`) | license screen, AboutLibraries |
 | `TotpTakeOverDialog` | Recovery code entry to take over another device's authenticator code (setup "Restore from export", settings import) | `TotpRestoreDialog` |
 | `UnlockDialog` | Code entry with attempts left / waiting time | `UnlockDialog` |

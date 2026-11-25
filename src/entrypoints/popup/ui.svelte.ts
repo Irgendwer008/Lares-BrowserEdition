@@ -9,6 +9,7 @@ export type Screen =
   | { name: 'settings' }
   | { name: 'changeCode' }
   | { name: 'licenses'; view: 'license' | 'libraries' }
+  | { name: 'privacy' }
   | { name: 'channel'; channelId: string | null };
 
 export type Dialog =
@@ -33,7 +34,8 @@ class Ui {
   go(screen: Screen) {
     this.screen = screen;
     this.dialog = null;
-    document.querySelector('main')?.scrollTo(0, 0);
+    // The popup page itself scrolls: start each screen at the top.
+    window.scrollTo(0, 0);
   }
 
   open(dialog: Dialog) {

@@ -102,6 +102,11 @@ Open-source libraries) – a new runtime library or asset needs an entry with it
 Versions and texts are imported from `node_modules` at build time; packages without a license file
 get one in `assets/licenses/`. Build tools don't ship and aren't listed.
 
+## Privacy policy
+`docs/privacy-policy.md` (English, for the stores) and `privacyBody` in `src/locales/*.yml` (in-app)
+describe what Lares stores, reads and sends. Update both whenever that changes – a new permission,
+a new network request, new stored data.
+
 ## Conventions
 - TypeScript strict, Svelte 5 with runes (`$state`, `$derived`, `$props`).
 - `@/` imports point to `src/`; translations come from `#i18n`.

@@ -8,6 +8,7 @@
   import AddRuleScreen from './screens/AddRuleScreen.svelte';
   import SettingsScreen from './screens/SettingsScreen.svelte';
   import LicensesScreen from './screens/LicensesScreen.svelte';
+  import PrivacyScreen from './screens/PrivacyScreen.svelte';
   import ChannelScreen from './screens/ChannelScreen.svelte';
   import UnlockDialog from './dialogs/UnlockDialog.svelte';
   import PauseDialog from './dialogs/PauseDialog.svelte';
@@ -33,6 +34,8 @@
     {#key ui.screen.groupId}<AddRuleScreen groupId={ui.screen.groupId} />{/key}
   {:else if ui.screen.name === 'channel'}
     {#key ui.screen.channelId}<ChannelScreen channelId={ui.screen.channelId} />{/key}
+  {:else if ui.screen.name === 'privacy'}
+    <PrivacyScreen />
   {:else if ui.screen.name === 'licenses'}
     {#key ui.screen.view}<LicensesScreen view={ui.screen.view} />{/key}
   {:else if ui.screen.name === 'settings'}

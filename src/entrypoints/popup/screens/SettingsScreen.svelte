@@ -208,7 +208,7 @@
       <a class="body-m" href={SOURCE_URL} target="_blank" rel="noreferrer">{i18n.t('librariesSource')}: {SOURCE_URL.replace('https://', '')}</a>
     </div>
   {/if}
-  {@render row('privacyTip', i18n.t('privacyTitle'), i18n.t('privacySummary'), null)}
+  {@render row('privacyTip', i18n.t('privacyTitle'), i18n.t('privacySummary'), () => ui.go({ name: 'privacy' }))}
   {@render row('description', i18n.t('licenseTitle'), i18n.t('licenseSummary'), () => ui.go({ name: 'licenses', view: 'license' }))}
   {@render row('code', i18n.t('librariesTitle'), i18n.t('librariesSummary'), () => ui.go({ name: 'licenses', view: 'libraries' }))}
 </div>
