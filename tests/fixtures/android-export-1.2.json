@@ -1,0 +1,59 @@
+{
+    "format": "lares-rules",
+    "groups": [],
+    "rules": [
+        {
+            "type": "WEBSITE",
+            "target": "twitch.tv",
+            "limitMinutesPerDay": null,
+            "enabled": true,
+            "group": null,
+            "schedule": "Evenings"
+        },
+        {
+            "type": "APP",
+            "target": "tv.twitch.android.app",
+            "limitMinutesPerDay": null,
+            "enabled": true,
+            "group": null,
+            "schedule": "Evenings"
+        }
+    ],
+    "guardianTotp": null,
+    "schedules": [
+        {
+            "name": "Evenings",
+            "outside": "BLOCK",
+            "outsideMinutes": 0,
+            "windows": [
+                {
+                    "id": 1,
+                    "day": 1,
+                    "startMinute": 1200,
+                    "lengthMinutes": 240,
+                    "mode": "TIMER",
+                    "minutes": 45,
+                    "shareGroup": null
+                },
+                {
+                    "id": 2,
+                    "day": 3,
+                    "startMinute": 1260,
+                    "lengthMinutes": 600,
+                    "mode": "BLOCK",
+                    "minutes": 0,
+                    "shareGroup": null
+                },
+                {
+                    "id": 3,
+                    "day": 7,
+                    "startMinute": 600,
+                    "lengthMinutes": 120,
+                    "mode": "FREE",
+                    "minutes": 0,
+                    "shareGroup": null
+                }
+            ]
+        }
+    ]
+}

@@ -2,7 +2,7 @@
 <!-- Settings (Android: SettingsScreen): guardian code, blocking, backup, about. -->
 <script lang="ts">
   import { i18n } from '#i18n';
-  import { BackupCodec } from '@/core/data/backup';
+  import { BackupCodec, type BackupFile } from '@/core/data/backup';
   import type { AlertChannelConfig, ChannelType } from '@/core/alerts/alertChannels';
   import { resetScheduleOf } from '@/core/data/appState';
   import Button from '@/lib/ui/Button.svelte';
@@ -85,9 +85,18 @@
 
   async function importFile(e: Event) {
     const file = (e.currentTarget as HTMLInputElement).files?.[0];
+    if (importInput) importInput.value = '';
     if (!file) return;
+    let backup: BackupFile;
     try {
-      const backup = BackupCodec.decode(await file.text());
+      backup = BackupCodec.decode(await file.text());
+    } catch {
+      ui.snack(i18n.t('backupImportFailed'));
+      return;
+    }
+    // Importing needs the code by default (a rule change), and always if the file brings new
+    // schedules – then it continues after the code was entered.
+    await ui.guarded(async () => {
       const result = await model.services.rules.importBackup(backup);
       const imported = i18n.t('backupImported', [
         i18n.t('backupImportedRules', result.rulesAdded),
@@ -102,11 +111,7 @@
           totpChoice = sealed;
         } else ui.snack(`${imported} ${i18n.t('backupTotpLocked')}`);
       } else ui.snack(imported);
-    } catch {
-      ui.snack(i18n.t('backupImportFailed'));
-    } finally {
-      if (importInput) importInput.value = '';
-    }
+    });
   }
 </script>
 
@@ -128,7 +133,17 @@
   <h2 class="section title-s">{i18n.t('settingsGroupGuardian')}</h2>
   {@render row('key', i18n.t('settingsGuardianCode'), model.state.unlock.method === 'TOTP' ? i18n.t('setupMethodTotpTitle') : i18n.t('setupMethodPasswordTitle'), changeCode)}
 
+  <div class="row">
+    <Icon name="lockOpen" />
+    <span class="text">
+      <span class="body-l">{i18n.t('settingsOnlyLoosening')}</span>
+      <span class="body-m muted">{settings.onlyLooseningNeedsCode ? i18n.t('settingsOnlyLooseningOn') : i18n.t('settingsOnlyLooseningOff')}</span>
+    </span>
+    <Switch checked={settings.onlyLooseningNeedsCode} label={i18n.t('settingsOnlyLoosening')} onchange={(v) => ui.guarded(() => settingsRepo.setOnlyLooseningNeedsCode(v))} />
+  </div>
+
   <h2 class="section title-s">{i18n.t('settingsGroupBlocking')}</h2>
+  {@render row('calendar', i18n.t('schedulesTitle'), i18n.t('schedulesSettingsDesc'), () => ui.go({ name: 'schedules' }))}
   <div class="row">
     <Icon name="schedule" />
     <span class="text">
@@ -171,6 +186,15 @@
       <span class="body-m muted">{i18n.t('protectionAlertsDesc')}</span>
     </span>
     <Switch checked={alertsOn} label={i18n.t('protectionAlerts')} onchange={(v) => ui.guarded(() => settingsRepo.setProtection('GUARDIAN_ALERTS', v))} />
+  </div>
+
+  <div class="row">
+    <Icon name="warning" />
+    <span class="text">
+      <span class="body-l">{i18n.t('settingsPrivateWindows')}</span>
+      <span class="body-m muted">{i18n.t('settingsPrivateWindowsDesc')}</span>
+    </span>
+    <Switch checked={!settings.ignorePrivateWindows} label={i18n.t('settingsPrivateWindows')} onchange={(v) => ui.guarded(() => settingsRepo.setIgnorePrivateWindows(!v))} />
   </div>
 
   <h2 class="section title-s">{i18n.t('settingsGroupNotifications')}</h2>

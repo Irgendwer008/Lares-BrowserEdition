@@ -19,6 +19,8 @@ spec. These pages describe the browser edition and where it differs.
 | [Localization](localization.md) | Languages, message files, rules |
 | [Decisions](decisions.md) | Browser-specific design decisions and their reasons |
 | [Status & roadmap](roadmap.md) | What works, what's missing, known limits |
+| [Release checklist](release-checklist.md) | Manual test pass in Firefox / Zen before a release |
+| [Publishing on addons.mozilla.org](amo-submission.md) | Submission steps, build notes and notes for reviewers, listing texts |
 | [Privacy policy](privacy-policy.md) | What is stored, what is read and why, what is sent – for users and store listings |
 
 ## Status

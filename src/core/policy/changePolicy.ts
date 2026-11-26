@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import type { MinuteOfDay } from '../time/zonedTime';
-import { effectiveRule, ruleKey, type Rule, type RuleGroup } from './rule';
+import { effectiveRule, ruleKey, scheduleOf, type Rule, type RuleGroup } from './rule';
 import { UrlMatcher } from './urlMatcher';
 
 /** Ordered by strictness of the requirement: NONE < TIGHTENING < LOOSENING. */
@@ -16,10 +16,6 @@ export function combineChanges(a: ChangeKind, b: ChangeKind): ChangeKind {
   return ORDER[b] > ORDER[a] ? b : a;
 }
 
-/** Strictness of an enabled rule: always-on is as strict as a 0 minute limit. */
-function allowedMinutes(limit: number | null): number {
-  return limit ?? 0;
-}
 
 /** [broader] blocks at least everything [narrower] blocks (website rules only). */
 function covers(broader: Rule, narrower: Rule): boolean {
@@ -30,9 +26,23 @@ function covers(broader: Rule, narrower: Rule): boolean {
   return UrlMatcher.matchesAddress(n, b);
 }
 
-function compareLimits(before: number | null, after: number | null): ChangeKind {
-  const b = allowedMinutes(before);
-  const a = allowedMinutes(after);
+/**
+ * Compares two modes (always blocked / daily limit / schedule). Always blocked is as strict as a
+ * 0 minute limit; switching to always blocked is tightening. A schedule can't be compared with a
+ * limit or another schedule, so any other switch involving one is loosening (keeping the same
+ * schedule changes nothing – its contents are protected separately, see ScheduleRepository).
+ */
+function compareModes(
+  before: { readonly limitMinutesPerDay: number | null; readonly scheduleId?: number | null },
+  after: { readonly limitMinutesPerDay: number | null; readonly scheduleId?: number | null },
+): ChangeKind {
+  const oldSchedule = scheduleOf(before);
+  const newSchedule = scheduleOf(after);
+  if (oldSchedule !== null && oldSchedule === newSchedule) return 'NONE';
+  if (oldSchedule !== null && newSchedule === null && after.limitMinutesPerDay === null) return 'TIGHTENING';
+  if (oldSchedule !== null || newSchedule !== null) return 'LOOSENING';
+  const b = before.limitMinutesPerDay ?? 0;
+  const a = after.limitMinutesPerDay ?? 0;
   return a < b ? 'TIGHTENING' : a > b ? 'LOOSENING' : 'NONE';
 }
 
@@ -51,7 +61,7 @@ export const ChangePolicy = {
     // Retargeting removes the old restriction – unless the new website rule still covers
     // everything the old one blocked (e.g. youtube.com/shorts → youtube.com).
     if (ruleKey(oldActive) !== ruleKey(newActive) && !covers(newActive, oldActive)) return 'LOOSENING';
-    return compareLimits(oldActive.limitMinutesPerDay, newActive.limitMinutesPerDay);
+    return compareModes(oldActive, newActive);
   },
 
   /**
@@ -68,7 +78,7 @@ export const ChangePolicy = {
   },
 
   /**
-   * Group switch / limit changes. Only matters if the group has active members.
+   * Group switch / limit / schedule changes. Only matters if the group has active members.
    * @param old null = group is being created. @param next null = group is being deleted.
    */
   classifyGroup(old: RuleGroup | null, next: RuleGroup | null, hasActiveMembers: boolean): ChangeKind {
@@ -78,7 +88,7 @@ export const ChangePolicy = {
     if (before === null && after === null) return 'NONE';
     if (before === null) return 'TIGHTENING';
     if (after === null) return 'LOOSENING';
-    return compareLimits(before.limitMinutesPerDay, after.limitMinutesPerDay);
+    return compareModes(before, after);
   },
 
   /** For protections: turning on is tightening, off is loosening. */

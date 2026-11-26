@@ -38,6 +38,8 @@
   }
 }
 html, body { margin: 0; background: var(--surface); color: var(--on-surface); }
+/* Chrome gives extension pages `font-size: 75%` on body – use the design's 14 px everywhere. */
+body { font-size: 14px; font-family: inherit; line-height: inherit; }
 *, *::before, *::after { box-sizing: border-box; }
 h1, h2, h3, p { margin: 0; }
 button, input, select, textarea { font: inherit; color: inherit; }

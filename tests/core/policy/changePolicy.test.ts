@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { describe, expect, test } from 'vitest';
 import { ChangePolicy, combineChanges, needsCode } from '@/core/policy/changePolicy';
-import { copyRule, createRule } from '@/core/policy/rule';
+import { copyGroup, copyRule, createGroup, createRule } from '@/core/policy/rule';
 import { minuteOfDay } from '@/core/time/zonedTime';
 
 describe('ChangePolicy', () => {
@@ -52,6 +52,21 @@ describe('ChangePolicy', () => {
     // Broader target, but a higher limit: still loosening.
     const lim = copyRule(shorts, { limitMinutesPerDay: 10 });
     expect(ChangePolicy.classify(lim, copyRule(lim, { target: 'youtube.com', limitMinutesPerDay: 20 }))).toBe('LOOSENING');
+  });
+
+  test('schedule modes', () => {
+    const scheduled = copyRule(limited, { scheduleId: 5 });
+    expect(ChangePolicy.classify(limited, scheduled)).toBe('LOOSENING'); // can't be compared
+    expect(ChangePolicy.classify(scheduled, limited)).toBe('LOOSENING');
+    expect(ChangePolicy.classify(scheduled, copyRule(scheduled, { scheduleId: 6 }))).toBe('LOOSENING');
+    expect(ChangePolicy.classify(scheduled, copyRule(scheduled, { scheduleId: null, limitMinutesPerDay: null }))).toBe('TIGHTENING');
+    expect(ChangePolicy.classify(scheduled, copyRule(scheduled, { limitMinutesPerDay: 90 }))).toBe('NONE'); // limit unused
+    // Data stored before schedules existed has no scheduleId at all.
+    const { scheduleId: _, ...old } = limited;
+    expect(ChangePolicy.classify(old, limited)).toBe('NONE');
+    const group = createGroup(1, 'Social', { limitMinutesPerDay: 30 });
+    expect(ChangePolicy.classifyGroup(group, copyGroup(group, { scheduleId: 5 }), true)).toBe('LOOSENING');
+    expect(ChangePolicy.classifyGroup(copyGroup(group, { scheduleId: 5 }), copyGroup(group, { limitMinutesPerDay: null }), true)).toBe('TIGHTENING');
   });
 
   test('change kind helpers', () => {

@@ -33,13 +33,22 @@ up to 24 hours. A browser restart starts a running waiting time over in full.
 - Both end when the **browser restarts** (Android: on reboot).
 
 ## Tighten vs. loosen
-Adding rules, groups and members, lowering limits and switching things on never needs the code.
-Removing or disabling, raising a limit, taking a member out of a group, deleting a group, changing
-the reset time and changing the guardian code need it. In the UI a loosening change asks for the
-code and is applied right after a correct one.
+Like Android 1.2: **every change to rules and groups needs the code by default**
+(`UnlockGate.checkRuleChange`); the setting "Only loosening needs the code"
+(`AppSettings.onlyLooseningNeedsCode`, changing it needs the code both ways) restores the old
+behavior. Creating an empty group stays free. With that setting, adding rules, groups and members,
+lowering limits, switching to *always blocked* and switching things on need no code. Removing or
+disabling, raising a limit, taking a member out of a group, deleting a group, switching to / from /
+between schedules, changing the reset time and changing the guardian code always need it.
+**Every schedule change** (create, edit, delete – only unused ones can be deleted) needs the code,
+also with "Only loosening". In the UI such a change asks for the code and is applied right after a
+correct one.
 
 ## Moving to / from the phone
-Rules export / import use the Android file format (import only adds, so it needs no code). With an
+Rules export / import use the Android file format, incl. schedules (import only adds; it needs the
+code by default as a rule change, not with "Only loosening" – but always if the file contains new
+schedules; a rule with a schedule is exported with `limitMinutesPerDay: null`, so older versions
+fall back to "always blocked"). With an
 authenticator code, the export can include the TOTP secret encrypted with the recovery code
 (`TotpTransfer`, AES-256-GCM, compatible with Android) – checked in both directions with the
 Android app's code (see [Development](development.md#compatibility-with-the-android-app)). Taking
@@ -58,7 +67,10 @@ Passwords don't move (only a hash exists).
 An extension can't stop the user from disabling or removing it, using a private window, another
 profile or another browser. The browser edition therefore:
 - **Loose by default:** blocking works as long as the extension runs; the main screen warns while
-  Lares isn't allowed in private windows.
+  Lares isn't allowed in private windows. While unlocked, the guardian can **ignore** that warning
+  (after a confirmation; `ignorePrivateWindows`): no warning, and losing private-window access is no
+  longer reported. Settings → "Warn about private windows" turns it back on (free; off needs the
+  code).
 - **Enforced installation (opt-in, documented):** with admin rights on the computer, the extension
   can be force-installed through browser policies – then it can't be disabled or removed by the user:
   - Chrome / Brave / Edge: `ExtensionInstallForcelist` (and `IncognitoModeAvailability` to disable

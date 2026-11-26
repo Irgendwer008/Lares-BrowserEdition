@@ -67,7 +67,7 @@ describe('Groups: policy', () => {
 describe('Groups: repository', () => {
   function setup() {
     const clock = new FakeClock();
-    const state = new FakeStateStore(defaultAppState({ unlock: { method: 'PASSWORD', passwordHash: 'x' }, settings: { setupComplete: true } }));
+    const state = new FakeStateStore(defaultAppState({ unlock: { method: 'PASSWORD', passwordHash: 'x' }, settings: { setupComplete: true, onlyLooseningNeedsCode: true } }));
     const ruleStore = new FakeRuleStore();
     const groupStore = new FakeGroupStore(ruleStore);
     const moves: unknown[] = [];

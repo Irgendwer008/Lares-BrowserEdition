@@ -4,13 +4,15 @@
   import { i18n } from '#i18n';
   import LaresMark from '@/lib/ui/LaresMark.svelte';
   import { UrlMatcher } from '@/core/policy/urlMatcher';
-  import { formatTime } from '@/lib/timeFormat';
+  import { formatTime, formatUntil } from '@/lib/timeFormat';
 
   const params = new URLSearchParams(location.search);
   const url = params.get('url') ?? '';
   const reason = params.get('reason');
   const subject = params.get('subject');
   const resetAt = Number(params.get('resetAt') ?? NaN);
+  const fromSchedule = params.get('schedule') === '1';
+  const until = params.has('until') ? Number(params.get('until')) : NaN;
 
   const site = UrlMatcher.parse(url)?.host ?? url;
   document.title = i18n.t('blockTitle', [site]);
@@ -21,7 +23,13 @@
     return formatTime(at);
   }
 
-  const reasonText = reason === 'LIMIT_REACHED' && Number.isFinite(resetAt) ? i18n.t('blockReasonLimit', [resetText()]) : i18n.t('blockReasonAlways');
+  function reasonText(): string {
+    const untilText = Number.isFinite(until) ? formatUntil(until) : null;
+    if (reason === 'SCHEDULE') return untilText ? i18n.t('blockReasonSchedule', [untilText]) : i18n.t('blockReasonScheduleOpen');
+    if (reason === 'LIMIT_REACHED' && fromSchedule) return untilText ? i18n.t('blockReasonScheduleLimit', [untilText]) : i18n.t('blockReasonScheduleLimitOpen');
+    if (reason === 'LIMIT_REACHED' && Number.isFinite(resetAt)) return i18n.t('blockReasonLimit', [resetText()]);
+    return i18n.t('blockReasonAlways');
+  }
   // A subject that isn't a website is a group name.
   const isGroup = subject !== null && UrlMatcher.normalizeRule(subject) === null;
 
@@ -42,7 +50,7 @@
 <main>
   <LaresMark size={40} />
   <h1>{i18n.t('blockTitle', [site])}</h1>
-  <p class="body-l">{reasonText}</p>
+  <p class="body-l">{reasonText()}</p>
   {#if isGroup}<p class="body-m">{i18n.t('blockGroup', [subject!])}</p>{/if}
   <div class="actions">
     <button class="primary" onclick={closeTab}>{i18n.t('blockCloseTab')}</button>

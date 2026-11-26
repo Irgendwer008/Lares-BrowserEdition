@@ -2,13 +2,14 @@
 <!-- Add rules (Android: AddRuleScreen): templates, a single website, or a new group. -->
 <script lang="ts">
   import { i18n } from '#i18n';
-  import { tick } from 'svelte';
+  import { onDestroy, tick } from 'svelte';
   import { RuleTemplates, templateTargets, type RuleTemplate } from '@/core/policy/ruleTemplates';
   import Button from '@/lib/ui/Button.svelte';
   import LetterIcon from '@/lib/ui/LetterIcon.svelte';
   import TextField from '@/lib/ui/TextField.svelte';
   import TopBar from '@/lib/ui/TopBar.svelte';
-  import LimitPicker from '../LimitPicker.svelte';
+  import ModePicker, { fieldsOf, type Mode } from '../ModePicker.svelte';
+  import { modeDescription } from '../schedules';
   import { ui, useModel } from '../ui.svelte';
 
   let { groupId }: { groupId: number | null } = $props();
@@ -18,30 +19,42 @@
   const group = groupId === null ? undefined : model.groups.find((g) => g.id === groupId);
 
   type Tab = 'templates' | 'website' | 'group';
-  let tab = $state<Tab>('templates');
+  /** What was entered, kept while e.g. "Manage schedules" is open, restored on "back". */
+  type Kept = { tab: Tab; website: string; mode: Mode; selectedId: string | null; asGroup: boolean; templateMode: Mode };
+  // svelte-ignore state_referenced_locally
+  const kept = ui.restore<Kept>(`add:${groupId}`);
+  let tab = $state<Tab>(kept?.tab ?? 'templates');
   const tabs: Tab[] = group ? ['templates', 'website'] : ['templates', 'website', 'group'];
 
   // Website
-  let website = $state('');
+  let website = $state(kept?.website ?? '');
   let websiteError = $state<string | null>(null);
-  let limit = $state<number | null>(null);
-  let limitValid = $state(true);
+  let mode = $state<Mode>(kept?.mode ?? { kind: 'always' });
+  let modeValid = $state(true);
 
   // Templates
-  let selected = $state<RuleTemplate | null>(null);
-  let asGroup = $state(true);
-  let templateLimit = $state<number | null>(30);
-  let templateLimitValid = $state(true);
+  let selected = $state<RuleTemplate | null>(RuleTemplates.all.find((t) => t.id === kept?.selectedId) ?? null);
+  let asGroup = $state(kept?.asGroup ?? true);
+  let templateMode = $state<Mode>(kept?.templateMode ?? { kind: 'daily', minutes: 30 });
+
+  onDestroy(() =>
+    ui.keep(`add:${groupId}`, $state.snapshot({ tab, website, mode, selectedId: selected?.id ?? null, asGroup, templateMode }) satisfies Kept),
+  );
+  let templateModeValid = $state(true);
 
   const tabLabel = (t: Tab) => (t === 'templates' ? i18n.t('addRuleTabTemplates') : t === 'website' ? i18n.t('addRuleTabWebsite') : i18n.t('addRuleTabGroup'));
-  const groupLimitText = $derived(group ? (group.limitMinutesPerDay === null ? i18n.t('ruleAlwaysBlocked') : i18n.t('groupLimitMinutes', group.limitMinutesPerDay)) : '');
+  const groupLimitText = $derived(group ? modeDescription(group.limitMinutesPerDay, group.scheduleId, model.schedules, true) : '');
 
   async function addWebsite(e: SubmitEvent) {
     e.preventDefault();
-    const result = await repo.add('WEBSITE', website, group ? null : limit, groupId);
-    if (result.kind === 'invalidTarget') websiteError = i18n.t('addRuleInvalid');
-    else if (result.kind === 'duplicate') websiteError = group ? i18n.t('addRuleDuplicateInGroup') : i18n.t('addRuleDuplicate');
-    else ui.go({ name: 'home' });
+    const { limit, scheduleId } = fieldsOf(mode);
+    // Adding a rule needs the code too unless "Only loosening needs the code" is on.
+    await ui.guarded(async () => {
+      const result = await repo.add('WEBSITE', website, group ? null : limit, groupId, group ? null : scheduleId);
+      if (result.kind === 'invalidTarget') websiteError = i18n.t('addRuleInvalid');
+      else if (result.kind === 'duplicate') websiteError = group ? i18n.t('addRuleDuplicateInGroup') : i18n.t('addRuleDuplicate');
+      else ui.go({ name: 'home' });
+    });
   }
 
   /** Opens a template's options and scrolls so the whole entry (with its options) is in view. */
@@ -54,11 +67,15 @@
 
   async function addTemplate() {
     if (!selected) return;
-    const targets = templateTargets(selected);
-    if (group) await repo.addAll(targets, null, group.id);
-    else if (asGroup) await repo.createGroupWith(selected.name, templateLimit, targets);
-    else await repo.addAll(targets, templateLimit);
-    ui.go({ name: 'home' });
+    const template = selected;
+    const targets = templateTargets(template);
+    const { limit, scheduleId } = fieldsOf(templateMode);
+    await ui.guarded(async () => {
+      if (group) await repo.addAll(targets, null, group.id);
+      else if (asGroup) await repo.createGroupWith(template.name, limit, targets, scheduleId);
+      else await repo.addAll(targets, limit, null, scheduleId);
+      ui.go({ name: 'home' });
+    });
   }
 </script>
 
@@ -93,9 +110,9 @@
                   <span>{i18n.t('addRuleTemplateAsGroup')}</span>
                 </label>
                 <p class="body-s muted">{asGroup ? i18n.t('addRuleTemplateGroupNote') : i18n.t('addRuleTemplateLimitNote')}</p>
-                <LimitPicker bind:value={templateLimit} bind:valid={templateLimitValid} />
+                <ModePicker bind:value={templateMode} bind:valid={templateModeValid} />
               {/if}
-              <div class="end"><Button disabled={!templateLimitValid} onclick={addTemplate}>{i18n.t('addRuleAdd')}</Button></div>
+              <div class="end"><Button disabled={!templateModeValid} onclick={addTemplate}>{i18n.t('addRuleAdd')}</Button></div>
             </div>
           {/if}
         </div>
@@ -104,8 +121,8 @@
   {:else if tab === 'website'}
     <form onsubmit={addWebsite}>
       <TextField label={i18n.t('addRuleWebsiteLabel')} placeholder={i18n.t('addRuleWebsiteHint')} bind:value={website} inputmode="url" error={websiteError} autofocus />
-      {#if !group}<LimitPicker bind:value={limit} bind:valid={limitValid} />{/if}
-      <div class="end"><Button type="submit" disabled={website.trim() === '' || !limitValid}>{i18n.t('addRuleAdd')}</Button></div>
+      {#if !group}<ModePicker bind:value={mode} bind:valid={modeValid} />{/if}
+      <div class="end"><Button type="submit" disabled={website.trim() === '' || !modeValid}>{i18n.t('addRuleAdd')}</Button></div>
     </form>
   {:else}
     <p class="body-m muted">{i18n.t('groupExplanation')}</p>

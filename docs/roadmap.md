@@ -19,11 +19,15 @@
 - Tamper detection: add-on turned off (minutes), website / private-window access lost, clock and
   time-zone changes – reported to the guardian.
 - Privacy policy: screen in the settings (en / de / fr) and `docs/privacy-policy.md` for the stores.
+- Android 1.2: schedules (week editor in a tab with drag & drop, shared timers, copy to days; mode
+  picker for rules, groups and templates; state on the main screen and block page; export /
+  import), code for every rule change with "Only loosening needs the code", the setup tour.
 - English, German, French; light and dark.
 
-Checked: 136 unit tests (all core logic, incl. the ported Android tests), type check, both builds,
-Mozilla's add-on linter (0 errors), automated walkthroughs of the popup and an end-to-end blocking
-test in Chromium.
+Checked: 221 unit tests (all core logic, incl. the ported Android tests and schedule editing), type
+check, both builds, Mozilla's add-on linter, automated walkthroughs of the popup, end-to-end tests in
+Chromium (blocking, schedules, code rule, notifications, tamper detection, import / export) and
+rules files exchanged with the Android app's own code in both directions (incl. schedules).
 
 ## Next
 1. **Enforced installation guide** – step-by-step policies for Chrome / Firefox / Zen.

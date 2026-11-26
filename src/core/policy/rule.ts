@@ -13,8 +13,10 @@ export const RULE_TYPES: readonly RuleType[] = ['APP', 'WEBSITE'];
  * or – imported from Android, ignored here – app (target = package name).
  *
  * `limitMinutesPerDay`: `null` = always blocked, otherwise allowed minutes per usage day.
- *   Ignored while the rule belongs to a group (the group's limit applies).
+ *   Ignored while the rule belongs to a group (the group's limit applies) or uses a schedule.
  * `groupId`: group this rule belongs to, or null for a standalone rule.
+ * `scheduleId`: the Schedule that applies instead of `limitMinutesPerDay`, or null. Missing in
+ *   data stored before schedules existed (= null).
  */
 export interface Rule {
   readonly id: number;
@@ -23,6 +25,7 @@ export interface Rule {
   readonly limitMinutesPerDay: number | null;
   readonly enabled: boolean;
   readonly groupId: number | null;
+  readonly scheduleId?: number | null;
 }
 
 function checkLimit(limit: number | null): void {
@@ -34,7 +37,7 @@ export function createRule(
   id: number,
   type: RuleType,
   target: string,
-  opts: { limitMinutesPerDay?: number | null; enabled?: boolean; groupId?: number | null } = {},
+  opts: { limitMinutesPerDay?: number | null; enabled?: boolean; groupId?: number | null; scheduleId?: number | null } = {},
 ): Rule {
   const rule: Rule = {
     id,
@@ -43,6 +46,7 @@ export function createRule(
     limitMinutesPerDay: opts.limitMinutesPerDay ?? null,
     enabled: opts.enabled ?? true,
     groupId: opts.groupId ?? null,
+    scheduleId: opts.scheduleId ?? null,
   };
   checkLimit(rule.limitMinutesPerDay);
   return rule;
@@ -55,8 +59,14 @@ export function copyRule(rule: Rule, changes: Partial<Rule>): Rule {
   return r;
 }
 
+/** The schedule a rule or group uses (null: always blocked / daily limit; also for old data). */
+export function scheduleOf(item: { readonly scheduleId?: number | null }): number | null {
+  return item.scheduleId ?? null;
+}
+
+/** Always blocked: no daily limit and no schedule. */
 export function isAlwaysOn(rule: Rule): boolean {
-  return rule.limitMinutesPerDay === null;
+  return rule.limitMinutesPerDay === null && scheduleOf(rule) === null;
 }
 
 /** Identity of the blocked target independent of the database id (duplicate detection, import). */
@@ -76,20 +86,29 @@ export function ruleKey(rule: Pick<Rule, 'type' | 'target'>): string {
  * members on or off at once.
  *
  * `limitMinutesPerDay`: `null` = always blocked, otherwise combined minutes per usage day.
+ * `scheduleId`: the Schedule that applies instead of `limitMinutesPerDay`, or null (missing in
+ *   older stored data = null).
  */
 export interface RuleGroup {
   readonly id: number;
   readonly name: string;
   readonly limitMinutesPerDay: number | null;
   readonly enabled: boolean;
+  readonly scheduleId?: number | null;
 }
 
 export function createGroup(
   id: number,
   name: string,
-  opts: { limitMinutesPerDay?: number | null; enabled?: boolean } = {},
+  opts: { limitMinutesPerDay?: number | null; enabled?: boolean; scheduleId?: number | null } = {},
 ): RuleGroup {
-  const group: RuleGroup = { id, name, limitMinutesPerDay: opts.limitMinutesPerDay ?? null, enabled: opts.enabled ?? true };
+  const group: RuleGroup = {
+    id,
+    name,
+    limitMinutesPerDay: opts.limitMinutesPerDay ?? null,
+    enabled: opts.enabled ?? true,
+    scheduleId: opts.scheduleId ?? null,
+  };
   checkLimit(group.limitMinutesPerDay);
   return group;
 }
@@ -101,7 +120,7 @@ export function copyGroup(group: RuleGroup, changes: Partial<RuleGroup>): RuleGr
 }
 
 /**
- * The rule as it is actually enforced: inside a group, the group's switch and limit apply.
+ * The rule as it is actually enforced: inside a group, the group's switch, limit and schedule apply.
  * Returns null if the rule is not active at all.
  */
 export function effectiveRule(rule: Rule, groups: ReadonlyMap<number, RuleGroup>): Rule | null {
@@ -109,5 +128,5 @@ export function effectiveRule(rule: Rule, groups: ReadonlyMap<number, RuleGroup>
   const group = rule.groupId !== null ? groups.get(rule.groupId) : undefined;
   if (group === undefined) return rule;
   if (!group.enabled) return null;
-  return { ...rule, limitMinutesPerDay: group.limitMinutesPerDay };
+  return { ...rule, limitMinutesPerDay: group.limitMinutesPerDay, scheduleId: scheduleOf(group) };
 }

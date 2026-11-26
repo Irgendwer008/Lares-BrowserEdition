@@ -2,6 +2,7 @@
 import { describe, expect, test } from 'vitest';
 import { LimitWarnings, UsageCounter, usageSnapshot } from '@/core/blocking/usageCounter';
 import { allow } from '@/core/policy/policyEngine';
+import { parseIsoDate } from '@/core/time/zonedTime';
 
 const { FIVE_MINUTES, ONE_MINUTE } = LimitWarnings;
 
@@ -24,6 +25,32 @@ describe('UsageCounter', () => {
     expect(counter.carryOver(1, 10, 11)).toBe(false); // destination already has more
     expect(counter.carryOver(1, 11, null)).toBe(true); // out of the group: its time comes along
     expect(counter.snapshot.ruleMillis[1]).toBe(40 * min);
+  });
+
+  test('window budgets are counted per key', () => {
+    const counter = new UsageCounter(usageSnapshot(0, 1000));
+    expect(counter.add(allow([], 60_000, [], ['r1|7/w2@2026-11-23']), 1_000)).toBe(true);
+    counter.add(allow([], 60_000, [], ['r1|7/w2@2026-11-23', 'g3|7/s1@2026-11-23']), 500);
+    expect(counter.snapshot.windowMillis).toEqual({ 'r1|7/w2@2026-11-23': 1_500, 'g3|7/s1@2026-11-23': 500 });
+    // Older stored snapshots have no window budgets at all.
+    const old = new UsageCounter({ periodStartMillis: 0, periodEndMillis: 1, ruleMillis: {}, groupMillis: {} });
+    expect(old.add(allow([], null, [], ['r1|7/w2@2026-11-23']), 100)).toBe(true);
+    expect(old.snapshot.windowMillis).toEqual({ 'r1|7/w2@2026-11-23': 100 });
+  });
+
+  test('moving a rule carries its window budgets along', () => {
+    const counter = new UsageCounter(usageSnapshot(0, 1, {}, {}, { 'r1|7/w1@2026-11-23': 30 * 60_000 }));
+    // Into a group with the same schedule: the group's window budget is not fresh.
+    expect(counter.carryOver(1, null, 5)).toBe(true);
+    expect(counter.snapshot.windowMillis!['g5|7/w1@2026-11-23']).toBe(30 * 60_000);
+    expect(counter.carryOver(1, null, 5)).toBe(false); // nothing new
+  });
+
+  test('old window budgets are dropped', () => {
+    const counter = new UsageCounter(usageSnapshot(0, 1, {}, {}, { 'r1|7/w1@2026-11-22': 1, 'r1|7/w1@2026-11-23': 2, odd: 3 }));
+    expect(counter.dropWindowsBefore(parseIsoDate('2026-11-23')!)).toBe(true);
+    expect(counter.snapshot.windowMillis).toEqual({ 'r1|7/w1@2026-11-23': 2, odd: 3 });
+    expect(counter.dropWindowsBefore(parseIsoDate('2026-11-23')!)).toBe(false);
   });
 });
 
@@ -62,7 +89,8 @@ describe('LimitWarnings', () => {
   });
 
   test('subject of a decision', () => {
-    expect(LimitWarnings.subjectOf(allow([3, 1], null, [7]))).toBe('r1,3g7');
+    expect(LimitWarnings.subjectOf(allow([3, 1], null, [7]))).toBe('og7,r1,r3w');
+    expect(LimitWarnings.subjectOf(allow([], 60_000, [], ['r1|7/w2@2026-11-23'], ['r1']))).toBe('or1wr1|7/w2@2026-11-23');
     expect(LimitWarnings.TIMER_THRESHOLD).toBe(FIVE_MINUTES);
   });
 });

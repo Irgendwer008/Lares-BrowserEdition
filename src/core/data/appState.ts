@@ -39,6 +39,17 @@ export interface AppSettings {
   readonly warnOneMinute: boolean;
   /** Rules export includes the TOTP package (only when the method is TOTP and the package exists). */
   readonly exportIncludesTotp: boolean;
+  /**
+   * Up to 1.1 only loosening rule changes needed the code; since 1.2 every rule change does by
+   * default. True = the old behavior (tightening free). Changing it needs the code.
+   */
+  readonly onlyLooseningNeedsCode: boolean;
+  /**
+   * Browser only: the guardian accepted that private windows aren't covered – no warning on the
+   * main screen and no tamper report when private-window access is lost. Switching it on is
+   * loosening (needs the code); back off is free.
+   */
+  readonly ignorePrivateWindows: boolean;
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
@@ -52,6 +63,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   warnFiveMinutes: false,
   warnOneMinute: false,
   exportIncludesTotp: true,
+  onlyLooseningNeedsCode: false,
+  ignorePrivateWindows: false,
 };
 
 export function resetScheduleOf(settings: AppSettings): ResetSchedule {
@@ -111,14 +124,25 @@ export function isSetUp(unlock: UnlockState): boolean {
 export interface TrackedPeriod {
   readonly startMillis: number;
   readonly endMillis: number;
-  /** Monotonic time when this period began being counted, and in which boot (clock-forward check). */
+  /**
+   * Clock anchor for the clock-forward check: monotonic time and boot at the moment
+   * [anchorWallMillis] was read. Kept across periods within one boot (names from before the
+   * anchor, when this was the start of each period).
+   */
   readonly startElapsedMillis: number | null;
   readonly startBootId: number | null;
+  /** Wall-clock time at the anchor (null in older data – then a new anchor is taken). */
+  readonly anchorWallMillis: number | null;
 }
 
-/** Monotonic time since the period started, or null if unknown (another boot). */
-export function elapsedSinceStart(p: TrackedPeriod, nowElapsedMillis: number, bootId: number): number | null {
-  return p.startElapsedMillis !== null && p.startBootId === bootId ? nowElapsedMillis - p.startElapsedMillis : null;
+/** Whether the anchor of [p] is usable in this boot. */
+export function hasAnchor(p: TrackedPeriod, bootId: number): boolean {
+  return p.anchorWallMillis !== null && p.startElapsedMillis !== null && p.startBootId === bootId;
+}
+
+/** The current time as the monotonic clock sees it since the anchor, or null if unknown (another boot). */
+export function trustedNowMillis(p: TrackedPeriod, nowElapsedMillis: number, bootId: number): number | null {
+  return hasAnchor(p, bootId) ? p.anchorWallMillis! + (nowElapsedMillis - p.startElapsedMillis!) : null;
 }
 
 export interface AppState {
@@ -163,7 +187,7 @@ export function restoreAppState(raw: unknown): AppState {
       alertChannels: channels.map(parseChannelConfig).filter((c): c is AlertChannelConfig => c !== null),
     },
     unlock: pickKnown(DEFAULT_UNLOCK, r.unlock),
-    trackedPeriod: isRecord(r.trackedPeriod) ? pickKnown({ startMillis: 0, endMillis: 0, startElapsedMillis: null, startBootId: null }, r.trackedPeriod) : null,
+    trackedPeriod: isRecord(r.trackedPeriod) ? pickKnown<TrackedPeriod>({ startMillis: 0, endMillis: 0, startElapsedMillis: null, startBootId: null, anchorWallMillis: null }, r.trackedPeriod) : null,
   };
 }
 
@@ -189,10 +213,10 @@ export interface SecretCipher {
   decrypt(encoded: string): Promise<Uint8Array>;
 }
 
-/** Thrown when a loosening change is attempted while the app isn't unlocked. */
+/** Thrown when a change that needs the guardian code is attempted while the app isn't unlocked. */
 export class CodeRequiredError extends Error {
   constructor() {
-    super('This change loosens restrictions and needs the guardian code');
+    super('This change needs the guardian code');
     this.name = 'CodeRequiredError';
   }
 }

@@ -30,6 +30,20 @@ export class SettingsRepository {
     await this.store.update((s) => ({ ...s, settings: f(s.settings) }));
   }
 
+  /** Either direction needs the code (it decides what the code protects). */
+  /** Ignoring private windows weakens protection (needs the code); warning again is free. */
+  async setIgnorePrivateWindows(ignore: boolean): Promise<void> {
+    const current = (await this.current()).ignorePrivateWindows;
+    await this.gate.check(ChangePolicy.classifyToggle(!current, !ignore));
+    await this.change((s) => ({ ...s, ignorePrivateWindows: ignore }));
+  }
+
+  async setOnlyLooseningNeedsCode(enabled: boolean): Promise<void> {
+    if ((await this.current()).onlyLooseningNeedsCode === enabled) return;
+    await this.gate.check('LOOSENING');
+    await this.change((s) => ({ ...s, onlyLooseningNeedsCode: enabled }));
+  }
+
   /** Whether the rules export includes the encrypted authenticator code (not loosening either way). */
   async setExportIncludesTotp(enabled: boolean): Promise<void> {
     await this.change((s) => ({ ...s, exportIncludesTotp: enabled }));

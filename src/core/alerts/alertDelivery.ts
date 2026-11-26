@@ -13,6 +13,8 @@ import { AlertMessages } from './alertMessages';
  * - Several pending events go out as one message.
  * - An event counts as delivered once every channel has it.
  * - Events recorded while "Notify guardian" is off (or without channels) are never sent later.
+ * - Without the user's consent to sending data (Firefox) nothing is sent: the events wait until
+ *   it's given (the caller delivers again then).
  */
 export class AlertDelivery {
   private readonly mutex = new Mutex();
@@ -24,6 +26,8 @@ export class AlertDelivery {
     private readonly sender: AlertSender,
     /** What the guardian recognizes this browser by, e.g. "Firefox on Linux". */
     private readonly device: () => Promise<string>,
+    /** Whether the user agreed to Lares sending data (Firefox's data consent). */
+    private readonly consent: () => Promise<boolean> = async () => true,
   ) {}
 
   /** @return true if nothing is left to send (false = retry later). */
@@ -39,6 +43,7 @@ export class AlertDelivery {
       for (const e of pending) await this.tamperLog.markDelivered(e.id);
       return true;
     }
+    if (!(await this.consent())) return true; // waits for the consent – no retries meanwhile
     const device = await this.device();
     let allSent = true;
     for (const channel of settings.alertChannels) {

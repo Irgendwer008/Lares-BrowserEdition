@@ -24,7 +24,7 @@ class MemoryStore implements ProtectionStore {
 }
 
 class FakeEnv implements ProtectionEnvironment {
-  permissions: GrantedPermissions = { hostAccess: true, incognitoAccess: true };
+  permissions: GrantedPermissions = { hostAccess: true, incognitoAccess: true, sendingConsent: true };
   active = true;
   tz = 'Europe/Berlin';
   async granted() {
@@ -61,14 +61,14 @@ const details = () => log.events.map((e) => `${e.type} ${e.details ?? ''}`.trim(
 describe('permissions', () => {
   test('losing a working permission is reported once', async () => {
     await monitor.check();
-    env.permissions = { hostAccess: true, incognitoAccess: false };
+    env.permissions = { hostAccess: true, incognitoAccess: false, sendingConsent: true };
     await monitor.check();
     await monitor.check();
     expect(details()).toEqual(['PERMISSION_REVOKED permission=INCOGNITO_ACCESS']);
   });
 
   test('a permission never granted is a setup issue, not tampering', async () => {
-    env.permissions = { hostAccess: true, incognitoAccess: false };
+    env.permissions = { hostAccess: true, incognitoAccess: false, sendingConsent: true };
     await monitor.check();
     await monitor.check();
     expect(details()).toEqual([]);
@@ -77,7 +77,7 @@ describe('permissions', () => {
   test('changes while unlocked are not reported, and not later either', async () => {
     await monitor.check();
     await state.update((s) => ({ ...s, unlock: { ...s.unlock, unlockedSession: TimedSession.start(10 * MIN, clock) } }));
-    env.permissions = { hostAccess: false, incognitoAccess: true };
+    env.permissions = { hostAccess: false, incognitoAccess: true, sendingConsent: true };
     await monitor.check();
     await state.update((s) => ({ ...s, unlock: { ...s.unlock, unlockedSession: null } }));
     await monitor.check();
@@ -87,7 +87,7 @@ describe('permissions', () => {
   test('nothing is reported before setup is complete', async () => {
     await state.update((s) => ({ ...s, settings: { ...s.settings, setupComplete: false } }));
     await monitor.check();
-    env.permissions = { hostAccess: false, incognitoAccess: false };
+    env.permissions = { hostAccess: false, incognitoAccess: false, sendingConsent: true };
     await monitor.check();
     expect(details()).toEqual([]);
   });

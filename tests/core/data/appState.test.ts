@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { describe, expect, test } from 'vitest';
-import { DEFAULT_SETTINGS, DEFAULT_UNLOCK, defaultAppState, elapsedSinceStart, NO_COUNTER, restoreAppState } from '@/core/data/appState';
+import { DEFAULT_SETTINGS, DEFAULT_UNLOCK, defaultAppState, hasAnchor, NO_COUNTER, restoreAppState, trustedNowMillis } from '@/core/data/appState';
 
 describe('AppState', () => {
   test('restoring fills in defaults (additive fields)', () => {
@@ -28,9 +28,22 @@ describe('AppState', () => {
     ]);
   });
 
-  test('tracked period knows the monotonic time since its start only in the same boot', () => {
-    const p = { startMillis: 0, endMillis: 1, startElapsedMillis: 1_000, startBootId: 2 };
-    expect(elapsedSinceStart(p, 5_000, 2)).toBe(4_000);
-    expect(elapsedSinceStart(p, 5_000, 3)).toBeNull();
+  test('tracked period knows the trusted time from its clock anchor only in the same boot', () => {
+    const p = { startMillis: 0, endMillis: 1, startElapsedMillis: 1_000, startBootId: 2, anchorWallMillis: 50_000 };
+    expect(trustedNowMillis(p, 5_000, 2)).toBe(54_000);
+    expect(trustedNowMillis(p, 5_000, 3)).toBeNull();
+    expect(hasAnchor(p, 2)).toBe(true);
+  });
+
+  test('a tracked period stored before the anchor existed loads without one', () => {
+    const restored = restoreAppState({ trackedPeriod: { startMillis: 0, endMillis: 1, startElapsedMillis: 1_000, startBootId: 2 } });
+    expect(restored.trackedPeriod).toEqual({ startMillis: 0, endMillis: 1, startElapsedMillis: 1_000, startBootId: 2, anchorWallMillis: null });
+    expect(hasAnchor(restored.trackedPeriod!, 2)).toBe(false);
+    expect(trustedNowMillis(restored.trackedPeriod!, 5_000, 2)).toBeNull();
+  });
+
+  test('every rule change needs the code by default (Android 1.2)', () => {
+    expect(DEFAULT_SETTINGS.onlyLooseningNeedsCode).toBe(false);
+    expect(restoreAppState({ settings: { setupComplete: true } }).settings.onlyLooseningNeedsCode).toBe(false);
   });
 });

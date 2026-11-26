@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-import { elapsedSinceStart, resetScheduleOf, type AppState, type StateStore, type TrackedPeriod } from '../data/appState';
+import { hasAnchor, resetScheduleOf, trustedNowMillis, type AppState, type StateStore, type TrackedPeriod } from '../data/appState';
 import type { GroupStore, RuleStore } from '../data/ruleRepository';
-import { PolicyEngine, type AllowDecision, type BlockReason, type PolicySnapshot } from '../policy/policyEngine';
+import type { ScheduleStore } from '../data/scheduleRepository';
+import { PolicyEngine, type AllowDecision, type BlockDecision, type PolicySnapshot } from '../policy/policyEngine';
 import type { UsagePeriod } from '../policy/resetSchedule';
-import type { RuleGroup } from '../policy/rule';
+import { effectiveRule, scheduleOf, type RuleGroup } from '../policy/rule';
+import type { Schedule } from '../policy/schedule';
 import { UrlMatcher } from '../policy/urlMatcher';
 import { TimedSession } from '../policy/timedSession';
 import type { Clock } from '../time/clock';
+import { localEpochDay } from '../time/zonedTime';
 import { Mutex } from '../unlock/mutex';
 import { LimitWarnings, UsageCounter, usageSnapshot, type UsageSnapshot } from './usageCounter';
 
@@ -19,11 +22,18 @@ export interface Page {
 /** What the block page shows. */
 export interface BlockInfo {
   readonly url: string;
-  readonly reason: BlockReason;
+  readonly reason: BlockDecision['reason'];
   /** The rule's target or the group's name. */
   readonly subject: string | null;
-  /** When the limit resets (LIMIT_REACHED only). */
+  /** When the daily limits reset (LIMIT_REACHED of a daily limit only). */
   readonly resetAtMillis: number | null;
+  /**
+   * Blocked by a schedule (reason SCHEDULE, or LIMIT_REACHED of one of its timers): the block page
+   * says when it's free again ([untilMillis]) instead of when the limits reset.
+   */
+  readonly schedule: boolean;
+  /** When the schedule allows it again (epoch millis), or null (not from a schedule / unknown). */
+  readonly untilMillis: number | null;
 }
 
 /**
@@ -66,6 +76,8 @@ export interface CountingSegment {
   readonly periodStartMillis: number;
   readonly countedRuleIds: readonly number[];
   readonly countedGroupIds: readonly number[];
+  /** Schedule window budgets (PolicyEngine.windowUsageKey); missing in segments from older versions. */
+  readonly countedWindowKeys?: readonly string[];
 }
 
 export interface SegmentStore {
@@ -73,7 +85,7 @@ export interface SegmentStore {
   set(segment: CountingSegment | null): Promise<void>;
 }
 
-/** Result of one sync: when the next check is due at the latest (a limit runs out), or null. */
+/** Result of one sync: when the next check is due at the latest (a limit runs out, a schedule changes), or null. */
 export interface SyncResult {
   readonly nextCheckInMillis: number | null;
 }
@@ -84,6 +96,13 @@ export interface SyncResult {
  * run, and that time isn't counted.
  */
 const MAX_SEGMENT_MILLIS = 2 * 60_000;
+
+/** Window budgets of windows that started more than this many days ago are dropped. */
+const WINDOW_BUDGET_DAYS = 2;
+
+function countsAnything(d: AllowDecision): boolean {
+  return d.countedRuleIds.length > 0 || d.countedGroupIds.length > 0 || d.countedWindowKeys.length > 0;
+}
 
 /**
  * Browser counterpart of the Android BlockingController: instead of a one-second loop it runs on
@@ -109,6 +128,8 @@ export class BlockingController {
     private readonly segments: SegmentStore,
     private readonly host: BlockingHost,
     private readonly zone: () => string,
+    /** Without it no schedules are known (rules using one are blocked, never less strict). */
+    private readonly schedules: ScheduleStore | null = null,
   ) {}
 
   sync(): Promise<SyncResult> {
@@ -119,6 +140,25 @@ export class BlockingController {
    * A tab starts loading [page]: blocks it right away if it's blocked, before the page shows up
    * (time is counted by the next [sync]).
    */
+  /**
+   * A rule moved between groups (or into / out of one): its used time goes along, so moving can't
+   * start a fresh quota (Android: UsageRepository.ruleMoved → UsageCounter.carryOver). Runs in the
+   * same queue as [sync], the only other writer of the usage.
+   */
+  carryOver(ruleId: number, fromGroup: number | null, toGroup: number | null): Promise<void> {
+    return this.mutex.withLock(async () => {
+      const period = (await this.advancePeriod()).trackedPeriod!;
+      const counter = new UsageCounter(await this.usageFor(period, await this.usage.load()));
+      // Time since the last sync still belongs to the old owner: count it first. The open segment
+      // still names the old owner, so it ends here; the sync the rule change triggers starts a new
+      // one for the new owner.
+      const counted = await this.closeSegment(counter);
+      await this.segments.set(null);
+      const carried = counter.carryOver(ruleId, fromGroup, toGroup);
+      if (counted || carried) await this.usage.save(counter.snapshot);
+    });
+  }
+
   checkNavigation(page: Page): Promise<void> {
     return this.mutex.withLock(async () => {
       const appState = await this.state.current();
@@ -127,7 +167,7 @@ export class BlockingController {
       const usage = await this.usageFor(period, await this.usage.load());
       const snapshot = await this.policySnapshot(appState, usage);
       const d = PolicyEngine.evaluate(page.url, snapshot);
-      if (d.kind === 'block') await this.host.block(page.tabId, this.blockInfo(page.url, d.reason, d.ruleId, d.groupId, snapshot, period));
+      if (d.kind === 'block') await this.host.block(page.tabId, this.blockInfo(page.url, d, snapshot, period));
     });
   }
 
@@ -136,8 +176,9 @@ export class BlockingController {
     const period = appState.trackedPeriod!;
     const stored = await this.usage.load();
     const counter = new UsageCounter(await this.usageFor(period, stored));
-    const changed = await this.closeSegment(counter);
-    if (changed || stored?.periodStartMillis !== period.startMillis) await this.usage.save(counter.snapshot);
+    const counted = await this.closeSegment(counter);
+    const dropped = counter.dropWindowsBefore(this.windowCutoffDay(period));
+    if (counted || dropped || stored?.periodStartMillis !== period.startMillis) await this.usage.save(counter.snapshot);
 
     if (!appState.settings.setupComplete) {
       await this.segments.set(null);
@@ -148,26 +189,30 @@ export class BlockingController {
     const blocked = await this.blockOpenPages(snapshot, period);
 
     // Everything visible counts (Android: split screen / PiP): blocked pages are blocked, allowed
-    // ones count their time – in one add, so a group visible twice counts once.
+    // ones count their time – in one add, so a group visible twice counts once. Pages that count
+    // nothing but run into a block (a schedule's free window ending) only get the countdown.
     const visible: { page: Page; decision: AllowDecision }[] = [];
     for (const page of await this.host.foreground()) {
       const d = PolicyEngine.evaluate(page.url, snapshot);
       if (d.kind === 'block') {
-        if (!blocked.has(page.tabId)) await this.host.block(page.tabId, this.blockInfo(page.url, d.reason, d.ruleId, d.groupId, snapshot, period));
-      } else if (d.countedRuleIds.length > 0 || d.countedGroupIds.length > 0) {
+        if (!blocked.has(page.tabId)) await this.host.block(page.tabId, this.blockInfo(page.url, d, snapshot, period));
+      } else if (countsAnything(d) || d.remainingMillis !== null) {
         visible.push({ page, decision: d });
       }
     }
 
+    const counting = visible.filter((v) => countsAnything(v.decision));
+    const merge = <T>(f: (d: AllowDecision) => readonly T[]) => [...new Set(counting.flatMap((v) => f(v.decision)))];
     await this.segments.set(
-      visible.length > 0
+      counting.length > 0
         ? {
-            tabIds: visible.map((v) => v.page.tabId),
+            tabIds: counting.map((v) => v.page.tabId),
             startElapsedMillis: this.clock.elapsedMillis(),
             bootId: this.clock.bootId(),
             periodStartMillis: period.startMillis,
-            countedRuleIds: [...new Set(visible.flatMap((v) => v.decision.countedRuleIds))].sort((a, b) => a - b),
-            countedGroupIds: [...new Set(visible.flatMap((v) => v.decision.countedGroupIds))].sort((a, b) => a - b),
+            countedRuleIds: merge((d) => d.countedRuleIds).sort((a, b) => a - b),
+            countedGroupIds: merge((d) => d.countedGroupIds).sort((a, b) => a - b),
+            countedWindowKeys: merge((d) => d.countedWindowKeys).sort(),
           }
         : null,
     );
@@ -182,11 +227,15 @@ export class BlockingController {
     await this.setCountdowns(timers);
     await this.updateWarnings(visible, appState);
 
-    // Counting time can also end the usage period – check again then at the latest.
-    const remaining = visible.map((v) => v.decision.remainingMillis).filter((r): r is number => r !== null);
-    if (remaining.length === 0) return { nextCheckInMillis: null };
-    const untilPeriodEnd = period.endMillis - this.clock.wallMillis();
-    return { nextCheckInMillis: Math.max(0, Math.min(...remaining, untilPeriodEnd)) };
+    // Counting time can also end the usage period – check again then at the latest. A schedule
+    // switching segments (also for background tabs) needs a check too.
+    const now = this.clock.wallMillis();
+    const due = visible.map((v) => v.decision.remainingMillis).filter((r): r is number => r !== null);
+    if (due.length > 0) due.push(period.endMillis - now);
+    const segmentChange = PolicyEngine.nextSegmentChange(snapshot);
+    if (segmentChange !== null) due.push(segmentChange - now);
+    if (due.length === 0) return { nextCheckInMillis: null };
+    return { nextCheckInMillis: Math.max(0, Math.min(...due)) };
   }
 
   /** Shows the countdown in [timers] (tab → remaining millis) and hides it everywhere else. */
@@ -196,7 +245,12 @@ export class BlockingController {
     this.countdownTabs = new Set(timers.keys());
   }
 
-  /** Advances the tracked usage period monotonically (see ResetSchedule.advance). */
+  /**
+   * Advances the tracked usage period monotonically (see ResetSchedule.advance). The clock anchor
+   * (wall + monotonic time, see trustedNowMillis) is taken once per boot (browser session) and kept
+   * across periods, so a period first noticed late (browser closed at the reset time) still ends on
+   * time – like Android 1.2.
+   */
   private async advancePeriod(): Promise<AppState> {
     const wall = this.clock.wallMillis();
     const elapsed = this.clock.elapsedMillis();
@@ -205,23 +259,39 @@ export class BlockingController {
       const schedule = resetScheduleOf(s.settings);
       const tracked = s.trackedPeriod;
       const current: UsagePeriod | null = tracked === null ? null : { start: tracked.startMillis, end: tracked.endMillis };
-      const since = tracked === null ? null : elapsedSinceStart(tracked, elapsed, boot);
-      const next = schedule.advance(current, wall, this.zone(), since);
-      if (tracked !== null && next.start === tracked.startMillis && next.end === tracked.endMillis) return s;
-      // The monotonic start is backdated to the period's start: tracking can begin late (first
-      // run, browser closed at the reset time), and the clock-forward check in `advance` compares
-      // against the whole period length. (The Android app uses "now" here, which delays the next
-      // reset by however late tracking began.)
-      const lateBy = Math.max(0, wall - next.start);
-      const period: TrackedPeriod = { startMillis: next.start, endMillis: next.end, startElapsedMillis: elapsed - lateBy, startBootId: boot };
+      const trusted = tracked === null ? null : trustedNowMillis(tracked, elapsed, boot);
+      const next = schedule.advance(current, wall, this.zone(), trusted);
+      const periodChanged = tracked === null || next.start !== tracked.startMillis || next.end !== tracked.endMillis;
+      // The anchor stays for the whole boot; a new one only after a restart (or for older data).
+      const keep = tracked !== null && hasAnchor(tracked, boot);
+      if (!periodChanged && keep) return s;
+      const period: TrackedPeriod = {
+        startMillis: next.start,
+        endMillis: next.end,
+        startElapsedMillis: keep ? tracked.startElapsedMillis : elapsed,
+        startBootId: boot,
+        anchorWallMillis: keep ? tracked.anchorWallMillis : wall,
+      };
       return { ...s, trackedPeriod: period };
     });
   }
 
+  /**
+   * Window budgets of windows that started before this date are done (windows last at most
+   * 24 h). The earlier of wall clock and monotonic clock decides, so setting the date forward
+   * doesn't delete today's budgets.
+   */
+  private windowCutoffDay(period: TrackedPeriod): number {
+    const trusted = trustedNowMillis(period, this.clock.elapsedMillis(), this.clock.bootId());
+    const now = Math.min(this.clock.wallMillis(), trusted ?? Number.POSITIVE_INFINITY);
+    return localEpochDay(now, this.zone()) - WINDOW_BUDGET_DAYS;
+  }
+
+  /** A new period starts with fresh daily usage; window budgets belong to their windows and stay. */
   private async usageFor(period: TrackedPeriod, stored: UsageSnapshot | null): Promise<UsageSnapshot> {
     if (stored !== null && stored.periodStartMillis === period.startMillis) return stored;
     if (stored !== null) for (const subject of this.warnings.reset()) await this.host.warning(subject, null);
-    return usageSnapshot(period.startMillis, period.endMillis);
+    return usageSnapshot(period.startMillis, period.endMillis, {}, {}, stored?.windowMillis ?? {});
   }
 
   /** Counts the time since the last sync for what was counted then. @return true if usage changed. */
@@ -230,17 +300,26 @@ export class BlockingController {
     if (segment === null || segment.bootId !== this.clock.bootId()) return false;
     if (segment.periodStartMillis !== counter.snapshot.periodStartMillis) return false;
     const millis = Math.min(this.clock.elapsedMillis() - segment.startElapsedMillis, MAX_SEGMENT_MILLIS);
-    return counter.add({ kind: 'allow', countedRuleIds: segment.countedRuleIds, countedGroupIds: segment.countedGroupIds, remainingMillis: null }, millis);
+    return counter.add(
+      { countedRuleIds: segment.countedRuleIds, countedGroupIds: segment.countedGroupIds, countedWindowKeys: segment.countedWindowKeys ?? [] },
+      millis,
+    );
   }
 
   private async policySnapshot(appState: AppState, usage: UsageSnapshot): Promise<PolicySnapshot> {
     const groups = new Map<number, RuleGroup>((await this.groups.all()).map((g) => [g.id, g]));
+    const schedules = new Map<number, Schedule>((this.schedules !== null ? await this.schedules.all() : []).map((s) => [s.id, s]));
     return {
       rules: await this.rules.all(),
       groups,
       usedMillis: usage.ruleMillis,
       groupUsedMillis: usage.groupMillis,
       pauseActive: TimedSession.isActive(appState.unlock.pause, this.clock),
+      schedules,
+      nowMillis: this.clock.wallMillis(),
+      periodEndMillis: usage.periodEndMillis,
+      windowUsedMillis: usage.windowMillis ?? {},
+      zone: this.zone(),
     };
   }
 
@@ -250,20 +329,26 @@ export class BlockingController {
     for (const page of await this.host.openPages()) {
       const d = PolicyEngine.evaluate(page.url, snapshot);
       if (d.kind !== 'block') continue;
-      await this.host.block(page.tabId, this.blockInfo(page.url, d.reason, d.ruleId, d.groupId, snapshot, period));
+      await this.host.block(page.tabId, this.blockInfo(page.url, d, snapshot, period));
       blocked.add(page.tabId);
     }
     return blocked;
   }
 
-  private blockInfo(url: string, reason: BlockReason, ruleId: number | null, groupId: number | null, snapshot: PolicySnapshot, period: TrackedPeriod): BlockInfo {
-    const group = groupId === null ? undefined : snapshot.groups?.get(groupId);
-    const rule = ruleId === null ? undefined : snapshot.rules.find((r) => r.id === ruleId);
+  private blockInfo(url: string, d: BlockDecision, snapshot: PolicySnapshot, period: TrackedPeriod): BlockInfo {
+    const groups = snapshot.groups ?? new Map<number, RuleGroup>();
+    const group = d.groupId === null ? undefined : groups.get(d.groupId);
+    const rule = d.ruleId === null ? undefined : snapshot.rules.find((r) => r.id === d.ruleId);
+    // The rule as enforced (in a group: the group's schedule).
+    const enforced = rule === undefined ? null : effectiveRule(rule, groups);
+    const fromSchedule = d.reason === 'SCHEDULE' || (enforced !== null && scheduleOf(enforced) !== null);
     return {
       url,
-      reason,
+      reason: d.reason,
       subject: group?.name ?? rule?.target ?? null,
-      resetAtMillis: reason === 'LIMIT_REACHED' ? period.endMillis : null,
+      resetAtMillis: d.reason === 'LIMIT_REACHED' && !fromSchedule ? period.endMillis : null,
+      schedule: fromSchedule,
+      untilMillis: d.untilMillis,
     };
   }
 

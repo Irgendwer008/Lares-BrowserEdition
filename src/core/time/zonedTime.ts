@@ -71,3 +71,54 @@ export function zonedInstant(epochDay: number, time: MinuteOfDay, zone: string):
 export function systemZone(): string {
   return Intl.DateTimeFormat().resolvedOptions().timeZone;
 }
+
+// ---- Local date-times (java.time.LocalDateTime) ---------------------------------------------------
+
+/**
+ * A local date-time without zone (Kotlin `LocalDateTime`) as millis since 1970-01-01T00:00 *local*
+ * – i.e. the local wall-clock reading written as if it were UTC. Arithmetic is plain addition
+ * (`plusMinutes`), the date is `Math.floor(local / DAY)`, and it converts to an instant with
+ * [instantOfLocal].
+ */
+export type LocalMillis = number;
+
+export const MILLIS_PER_DAY = DAY;
+
+/** The local date-time of [instant] in [zone] (`LocalDateTime.ofInstant`). */
+export function localMillisOf(instant: number, zone: string): LocalMillis {
+  return instant + zoneOffsetMillis(zone, instant);
+}
+
+/** The instant of a local date-time in [zone] (`atZone(zone).toInstant()`, gap / overlap like java). */
+export function instantOfLocal(local: LocalMillis, zone: string): number {
+  const day = Math.floor(local / DAY);
+  const inDay = local - day * DAY;
+  const minute = Math.floor(inDay / MINUTE);
+  return zonedInstant(day, minute, zone) + (inDay - minute * MINUTE);
+}
+
+/** Days since 1970-01-01 of a local date-time. */
+export function epochDayOfLocal(local: LocalMillis): number {
+  return Math.floor(local / DAY);
+}
+
+/** ISO weekday of a date (days since 1970-01-01): 1 = Monday … 7 = Sunday. */
+export function isoDayOfWeek(epochDay: number): number {
+  return (((epochDay + 3) % 7) + 7) % 7 + 1; // 1970-01-01 was a Thursday
+}
+
+/** "2026-11-25" for a date (days since 1970-01-01), like `LocalDate.toString()`. */
+export function isoDate(epochDay: number): string {
+  return new Date(epochDay * DAY).toISOString().slice(0, 10);
+}
+
+/** The date (days since 1970-01-01) of "2026-11-25", or null if it isn't one. */
+export function parseIsoDate(text: string): number | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text);
+  if (m === null) return null;
+  const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  const millis = Date.UTC(y, mo - 1, d);
+  const date = new Date(millis);
+  if (date.getUTCFullYear() !== y || date.getUTCMonth() !== mo - 1 || date.getUTCDate() !== d) return null;
+  return millis / DAY;
+}

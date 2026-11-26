@@ -16,3 +16,11 @@ test('12-hour locales', () => {
   expect([p.am, p.pm, p.first]).toEqual(['AM', 'PM', false]);
   expect(dayPeriods('ko').first).toBe(true); // 오전 9시
 });
+
+test('end times: midnight is 24:00 with a 24-hour clock', async () => {
+  const { formatEndMinute } = await import('@/lib/timeFormat');
+  expect(formatEndMinute(24 * 60, 'de')).toBe('24:00');
+  expect(formatEndMinute(17 * 60, 'de')).toBe('17:00');
+  expect(formatEndMinute(31 * 60, 'de')).toBe('07:00'); // ends the next day
+  expect(formatEndMinute(24 * 60, 'en-US').replace(/\s/g, ' ')).toBe('12:00 AM');
+});

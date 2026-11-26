@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { describe, expect, test } from 'vitest';
+import { trustedNowMillis } from '@/core/data/appState';
 import { ResetSchedule } from '@/core/policy/resetSchedule';
 import { minuteOfDay, zonedInstant } from '@/core/time/zonedTime';
 
@@ -94,10 +95,30 @@ describe('ResetSchedule', () => {
   test('clock set forward does not end the period early', () => {
     const s = new ResetSchedule();
     const p = s.advance(null, at('2026-11-11T10:00'), berlin);
-    const hour = 3_600_000;
-    expect(s.advance(p, at('2026-11-13T10:00'), berlin, hour)).toEqual(p);
-    const later = s.advance(p, at('2026-11-13T10:00'), berlin, 23 * hour);
+    // Wall clock jumped two days ahead, but the monotonic clock says it's still 11 Nov, 11:00.
+    expect(s.advance(p, at('2026-11-13T10:00'), berlin, at('2026-11-11T11:00'))).toEqual(p);
+    // Once the end really (almost) came, the next period starts.
+    const later = s.advance(p, at('2026-11-13T10:00'), berlin, at('2026-11-11T23:00'));
     expect(later.start).toBeGreaterThan(p.start);
+    // Unknown (other boot): wall clock decides, as before.
     expect(s.advance(p, at('2026-11-12T00:00'), berlin, null).start).toBe(p.end);
+  });
+
+  test('a period noticed late still ends at the reset time', () => {
+    // Regression (Android 1.2): the device wasn't used around midnight, so the period was first
+    // noticed at 07:00. The next reset must still happen at midnight.
+    const s = new ResetSchedule();
+    const hour = 3_600_000;
+    const anchor = { startMillis: 0, endMillis: 0, startElapsedMillis: 1_000, startBootId: 1, anchorWallMillis: at('2026-11-10T22:00') };
+    const p = s.advance(null, at('2026-11-11T07:00'), berlin);
+    const midnight = p.end;
+    const elapsedAtMidnight = 1_000 + (midnight - at('2026-11-10T22:00'));
+    const next = s.advance(p, midnight, berlin, trustedNowMillis(anchor, elapsedAtMidnight, 1));
+    expect(next.start).toBe(midnight);
+    // Same anchor, wall clock set 22 h forward at 12:00: no new period.
+    const noon = elapsedAtMidnight - 12 * hour;
+    expect(s.advance(p, at('2026-11-12T10:00'), berlin, trustedNowMillis(anchor, noon, 1))).toEqual(p);
+    // An anchor from another boot is unknown.
+    expect(trustedNowMillis(anchor, noon, 2)).toBeNull();
   });
 });

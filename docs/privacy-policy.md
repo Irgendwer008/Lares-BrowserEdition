@@ -1,6 +1,6 @@
 # Privacy Policy – Lares for the browser
 
-_Last updated: 2026-11-25_
+_Last updated: 2026-11-25 (schedules)_
 
 Lares is a browser extension (Chrome, Firefox and browsers based on them) that blocks distracting
 websites. It works entirely in your browser. The same text, shorter, is in the extension under
@@ -12,7 +12,8 @@ Settings → Privacy policy (English, German, French).
   the notification services you set up yourself (see "Network").
 
 ## Data stored in the browser
-- Your rules (blocked websites, limits, groups), the time used per rule in the current day,
+- Your rules (blocked websites, limits, groups, schedules), the time used per rule in the current day
+  (and per schedule window),
   settings and a log of protection events (e.g. "clock changed", with time and details such as the
   time zones) are stored only in the extension's local storage in this browser profile.
 - Nothing is stored in the browser's sync storage, so nothing is synced to a browser account.
@@ -45,12 +46,15 @@ the background.
 - A notification contains only its text (e.g. a test message or "Lares was turned off for 25
   minutes"), its time and the name of the browser and operating system (e.g. "Firefox on Linux").
   The data processing of the chosen service is subject to that service's own privacy policy.
+- In Firefox nothing is sent before you agree to it (Firefox's data consent, "technical and
+  interaction data"). You can withdraw the consent in `about:addons` → Lares → Permissions; then no
+  notifications are sent, everything else keeps working.
 - Channel tokens are stored encrypted with the browser key described above.
 - The block page is part of the extension and loads nothing from the internet. Links in Lares
   (source code, open-source libraries) open in a new tab, which loads them like any page.
 
 ## Exported files
-Exported rule files contain rules and groups – no tokens, no usage data. If "Include authenticator
+Exported rule files contain rules, groups and schedules – no tokens, no usage data. If "Include authenticator
 code" is on, they also contain the authenticator (TOTP) secret, encrypted with the recovery code
 (useless without it), so the same authenticator app works on another device. Never the password.
 

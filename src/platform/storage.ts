@@ -3,6 +3,8 @@ import type { CountingSegment, SegmentStore, UsageStore } from '@/core/blocking/
 import type { UsageSnapshot } from '@/core/blocking/usageCounter';
 import { restoreAppState, type AppState, type StateStore, type Unsubscribe } from '@/core/data/appState';
 import type { GroupStore, RuleStore } from '@/core/data/ruleRepository';
+import type { ScheduleStore } from '@/core/data/scheduleRepository';
+import type { Schedule } from '@/core/policy/schedule';
 import type { TamperEvent, TamperEventType, TamperLog } from '@/core/data/tamperLog';
 import type { Rule, RuleGroup } from '@/core/policy/rule';
 import { Mutex } from '@/core/unlock/mutex';
@@ -19,6 +21,7 @@ export const KEYS = {
   usage: 'usage',
   segment: 'segment',
   protection: 'protection',
+  schedules: 'schedules',
 } as const;
 
 const fallbackMutexes = new Map<string, Mutex>();
@@ -41,7 +44,16 @@ async function read<T>(area: Area, key: string): Promise<T | undefined> {
 }
 
 async function write(area: Area, key: string, value: unknown): Promise<void> {
-  await browser.storage[area].set({ [key]: value });
+  await browser.storage[area].set({ [key]: plain(value) });
+}
+
+/**
+ * A plain copy of [value]. Values from the UI can be Svelte state proxies, which Firefox's storage
+ * (structured clone) rejects with "DataCloneError: Proxy object could not be cloned" – Chrome
+ * accepts them. Everything Lares stores is JSON data, so a JSON round trip is exact.
+ */
+export function plain<T>(value: T): T {
+  return value === undefined ? value : (JSON.parse(JSON.stringify(value)) as T);
 }
 
 /** Calls [listener] with the new raw value whenever [key] changes in [area]. */
@@ -210,6 +222,30 @@ export class StorageUsageStore implements UsageStore {
   subscribe(listener: (usage: UsageSnapshot | null) => void): Unsubscribe {
     void this.load().then(listener);
     return watch('local', KEYS.usage, (raw) => listener((raw as UsageSnapshot | undefined) ?? null));
+  }
+}
+
+/** Schedules (Android: ScheduleEntity table), as a `{ nextId, items }` table like rules and groups. */
+export class StorageScheduleStore implements ScheduleStore {
+  private readonly table = new TableStore<Schedule>(KEYS.schedules);
+
+  all(): Promise<Schedule[]> {
+    return this.table.items();
+  }
+  async get(id: number): Promise<Schedule | null> {
+    return (await this.all()).find((s) => s.id === id) ?? null;
+  }
+  insert(schedule: Schedule): Promise<number> {
+    return this.table.insert(schedule);
+  }
+  update(schedule: Schedule): Promise<void> {
+    return this.table.update(schedule);
+  }
+  delete(id: number): Promise<void> {
+    return this.table.change((t) => ({ table: { ...t, items: t.items.filter((s) => s.id !== id) }, result: undefined }));
+  }
+  subscribe(listener: (schedules: readonly Schedule[]) => void): Unsubscribe {
+    return this.table.subscribe(listener);
   }
 }
 

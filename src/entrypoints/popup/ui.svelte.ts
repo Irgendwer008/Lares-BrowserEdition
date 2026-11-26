@@ -10,6 +10,8 @@ export type Screen =
   | { name: 'changeCode' }
   | { name: 'licenses'; view: 'license' | 'libraries' }
   | { name: 'privacy' }
+  | { name: 'schedules' }
+  | { name: 'scheduleEditor'; scheduleId: number | null }
   | { name: 'channel'; channelId: string | null };
 
 export type Dialog =
@@ -27,15 +29,49 @@ class Ui {
   error = $state<string | null>(null);
   /** Opened as `popup.html?tab=restore`: the first setup starts with "Restore from export". */
   startWithRestore = false;
+  /** The UI runs in a tab (`popup.html?tab=…`), not in the toolbar popup. */
+  inTab = false;
+  /** The schedule editor was opened directly in its own tab (`?tab=schedule`): closing it closes the tab. */
+  scheduleTabDirect = false;
   private snackTimer: ReturnType<typeof setTimeout> | undefined;
   /** A loosening change that waits for the guardian code; retried after unlocking. */
   private pending: (() => Promise<void>) | null = null;
 
+  /** Screens (and their open dialog) to return to with [back], newest last. */
+  private history: { screen: Screen; dialog: Dialog | null }[] = [];
+  /** Saved form state of screens, restored when returning to them with [back]. */
+  private saved = new Map<string, unknown>();
+  private returning = false;
+
   go(screen: Screen) {
+    this.history = [...this.history, { screen: this.screen, dialog: this.dialog }].slice(-20);
+    this.show(screen, null, false);
+  }
+
+  /** Back to the previous screen (with its dialog and saved form state), or to [fallback]. */
+  back(fallback: Screen) {
+    const previous = this.history.pop();
+    if (previous) this.show(previous.screen, previous.dialog, true);
+    else this.show(fallback, null, false);
+  }
+
+  private show(screen: Screen, dialog: Dialog | null, returning: boolean) {
+    this.returning = returning;
+    if (!returning) this.saved.clear();
     this.screen = screen;
-    this.dialog = null;
+    this.dialog = dialog;
     // The popup page itself scrolls: start each screen at the top.
     window.scrollTo(0, 0);
+  }
+
+  /** A screen keeps its form state for when the user comes back to it (see [restore]). */
+  keep(key: string, state: unknown) {
+    this.saved.set(key, state);
+  }
+
+  /** The state saved with [keep] – only when the screen is shown again with [back]. */
+  restore<T>(key: string): T | undefined {
+    return this.returning ? (this.saved.get(key) as T | undefined) : undefined;
   }
 
   open(dialog: Dialog) {

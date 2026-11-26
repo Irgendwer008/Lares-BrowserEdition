@@ -34,9 +34,9 @@ loaded, alarm, message). Everything it needs across wake-ups lives in storage.
 ## Core modules
 | Module | Contents |
 |---|---|
-| `policy/` | `Rule`, `RuleGroup`, `UrlMatcher` (URL parsing and matching), `PolicyEngine` (URL → allow / block), `ChangePolicy` (tighten vs. loosen), `ResetSchedule` (daily periods), `TimedSession` (unlocked mode, pause, waiting time), `RuleTemplates` |
+| `policy/` | `Rule`, `RuleGroup`, `Schedule` (weekly windows, `segmentAt`), `UrlMatcher` (URL parsing and matching), `PolicyEngine` (URL → allow / block), `ChangePolicy` (tighten vs. loosen), `ResetSchedule` (daily periods), `TimedSession` (unlocked mode, pause, waiting time), `RuleTemplates` |
 | `unlock/` | `UnlockManager` (setup, unlock, pause), `PasswordHasher` (PBKDF2), `Totp`, `RecoveryCode`, `TotpTransfer`, `AttemptPolicy`, `Base32` |
-| `data/` | `AppState` (settings + unlock state + tracked period), `RuleRepository`, `SettingsRepository`, `UnlockGate`, `Backup`, `SetupRequirements`, `TamperLog` |
+| `data/` | `AppState` (settings + unlock state + tracked period), `RuleRepository`, `ScheduleRepository` (+ `ScheduleStore`), `SettingsRepository`, `UnlockGate`, `Backup`, `SetupRequirements`, `TamperLog` |
 | `blocking/` | `UsageCounter`, `LimitWarnings`, `BlockingController` (browser-only, event-driven engine) |
 | `protection/` | Tamper checks and `ProtectionMonitor` (add-on turned off, permissions lost, clock / zone changes) – see [Unlock & security](unlock-and-security.md#tamper-detection) |
 | `alerts/` | Guardian notification channels, message texts per language, delivery with per-channel cursor ([notifications](notifications.md)) |
@@ -44,19 +44,25 @@ loaded, alarm, message). Everything it needs across wake-ups lives in storage.
 
 ## Data model
 Same as Android (see its architecture doc), with browser changes:
-- `Rule(id, type = APP | WEBSITE, target, limitMinutesPerDay | null, enabled, groupId | null)` –
-  `APP` rules only exist so phone backups import cleanly; they are ignored.
-- `RuleGroup(id, name, limitMinutesPerDay | null, enabled)`.
+- `Rule(id, type = APP | WEBSITE, target, limitMinutesPerDay | null, enabled, groupId | null,
+  scheduleId? | null)` – `APP` rules only exist so phone backups import cleanly; they are ignored.
+  `scheduleId` is missing in data stored before schedules (= null).
+- `RuleGroup(id, name, limitMinutesPerDay | null, enabled, scheduleId? | null)`.
+- `Schedule(id, name, windows, outside, outsideMinutes)` with `ScheduleWindow(id, day (ISO 1 =
+  Monday), startMinute, lengthMinutes, mode = BLOCK | TIMER | FREE, minutes, shareGroup | null)`.
 - `AppState = { settings, unlock, trackedPeriod }` – one JSON value. Android-only settings (blocking
   mode, website-blocking switch, theme, device admin, settings guard) don't exist.
-- `UsageSnapshot(periodStartMillis, periodEndMillis, ruleMillis, groupMillis)` – time used in the
-  current period.
+- `UsageSnapshot(periodStartMillis, periodEndMillis, ruleMillis, groupMillis, windowMillis?)` – time
+  used in the current period; `windowMillis` (schedule window budgets) is carried across periods.
+- `TrackedPeriod(startMillis, endMillis, startElapsedMillis, startBootId, anchorWallMillis)` – the
+  period plus a clock anchor kept for the whole browser session (`trustedNowMillis`).
 
 ## Storage
 | Area | Key | Contents |
 |---|---|---|
 | `storage.local` | `appState` | settings, unlock state (hashes, encrypted TOTP secret), tracked period |
 | | `rules`, `groups` | `{ nextId, items }` tables |
+| | `schedules` (planned; `ScheduleStore` in core, platform implementation pending) | `{ nextId, items }` table |
 | | `usage` | usage of the current period |
 | | `tamperEvents` | tamper log (events for guardian notifications) |
 | | `lastBootId` | last browser-session id |

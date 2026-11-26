@@ -10,6 +10,8 @@
   import { CodeRequiredError } from '@/core/data/appState';
   import { BackupCodec } from '@/core/data/backup';
   import TotpTakeOverDialog from '../dialogs/TotpTakeOverDialog.svelte';
+  import SetupProgress, { type Stage } from '../setup/SetupProgress.svelte';
+  import TourPage, { TOUR_PAGES } from '../setup/TourPage.svelte';
   import { UnlockManager, type TotpSetup } from '@/core/unlock/unlockManager';
   import Button from '@/lib/ui/Button.svelte';
   import OptionCard from '@/lib/ui/OptionCard.svelte';
@@ -28,9 +30,26 @@
   const model = useModel();
   const unlock = model.services.unlock;
 
-  type Step = 'intro' | 'method' | 'password' | 'totp' | 'recovery' | 'restore';
+  type Step = 'welcome' | 'tour' | 'intro' | 'method' | 'password' | 'totp' | 'recovery' | 'restore';
   // svelte-ignore state_referenced_locally
-  let step = $state<Step>(mode !== 'FIRST' ? 'method' : startWithRestore ? 'restore' : 'intro');
+  let step = $state<Step>(mode !== 'FIRST' ? 'method' : startWithRestore ? 'restore' : 'welcome');
+  let tourPage = $state(0);
+
+  // Progress circles (Android: SetupProgress): the whole way for the first setup, else code + recovery.
+  // svelte-ignore state_referenced_locally
+  const stages: Stage[] = mode === 'FIRST' ? ['welcome', 'tour', 'guardian', 'code', 'recovery'] : ['code', 'recovery'];
+  const stage = $derived<Stage>(
+    step === 'welcome' ? 'welcome' : step === 'tour' ? 'tour' : step === 'intro' ? 'guardian' : step === 'recovery' ? 'recovery' : 'code',
+  );
+
+  function tourBack() {
+    if (tourPage === 0) step = 'welcome';
+    else tourPage--;
+  }
+  function tourNext() {
+    if (tourPage === TOUR_PAGES - 1) step = 'intro';
+    else tourPage++;
+  }
 
   // Restore from export (first setup only): rules + the other device's authenticator code.
   let restoreSealed = $state<string | null>(null);
@@ -162,12 +181,21 @@
 </script>
 
 <div class="setup">
-  {#if step === 'intro'}
+  {#if step === 'welcome'}
     <div class="brand"><Wordmark height={64} /></div>
     <p class="title-m muted">{i18n.t('homeTagline')}</p>
+    <h1 class="headline">{i18n.t('setupWelcomeTitle')}</h1>
+    <p class="body-l pre">{i18n.t('setupWelcomeBody')}</p>
+    <Button full onclick={() => { tourPage = 0; step = 'tour'; }}>{i18n.t('setupContinue')}</Button>
+  {:else if step === 'tour'}
+    <TourPage page={tourPage} onback={tourBack} onskip={() => (step = 'intro')} onnext={tourNext} />
+  {:else if step === 'intro'}
     <h1 class="headline">{i18n.t('setupIntroTitle')}</h1>
     <p class="body-l pre">{i18n.t('setupIntroBody')}</p>
-    <Button full onclick={() => (step = 'method')}>{i18n.t('setupIntroStart')}</Button>
+    <div class="row">
+      <Button variant="text" onclick={() => { tourPage = TOUR_PAGES - 1; step = 'tour'; }}>{i18n.t('back')}</Button>
+      <Button onclick={() => (step = 'method')}>{i18n.t('setupIntroStart')}</Button>
+    </div>
   {:else if step === 'restore'}
     <h1 class="headline">{i18n.t('setupRestore')}</h1>
     <p class="body-l">{i18n.t('setupRestorePick')}</p>
@@ -232,6 +260,7 @@
     {#if notAllowed}<p class="body-m error-text">{i18n.t('setupUnlockExpired')}</p>{/if}
     <Button full disabled={!stored || busy} onclick={finish}>{i18n.t('setupFinish')}</Button>
   {/if}
+  {#if step !== 'restore'}<div class="progress-slot"><SetupProgress {stages} current={stage} tourPages={TOUR_PAGES} {tourPage} /></div>{/if}
 </div>
 
 {#if restoreSealed}
@@ -239,7 +268,9 @@
 {/if}
 
 <style>
-  .setup { display: flex; flex-direction: column; gap: 16px; padding: 24px 20px; }
+  /* Every step has the same height (the popup's 600 px), the progress circles at the bottom. */
+  .setup { display: flex; flex-direction: column; gap: 16px; padding: 24px 20px 0; height: calc(600px / var(--ui-zoom, 1)); overflow-y: auto; }
+  .progress-slot { margin-top: auto; position: sticky; bottom: 0; background: var(--surface); padding-bottom: 8px; }
   .brand { color: var(--on-surface); margin-top: 8px; }
   .pre { white-space: pre-line; }
   .notice { background: var(--secondary-container); color: var(--on-secondary-container); padding: 12px 16px; border-radius: var(--radius-m); }

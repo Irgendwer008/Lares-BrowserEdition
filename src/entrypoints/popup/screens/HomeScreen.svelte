@@ -5,13 +5,16 @@
   import { SETUP_ISSUE_REQUIRED, SetupRequirements, type SetupIssue } from '@/core/data/setupRequirements';
   import type { Rule, RuleGroup } from '@/core/policy/rule';
   import Button from '@/lib/ui/Button.svelte';
+  import Dialog from '@/lib/ui/Dialog.svelte';
   import Icon from '@/lib/ui/Icon.svelte';
   import IconButton from '@/lib/ui/IconButton.svelte';
   import LetterIcon from '@/lib/ui/LetterIcon.svelte';
   import Switch from '@/lib/ui/Switch.svelte';
   import UsageBar from '@/lib/ui/UsageBar.svelte';
+  import ScheduleState from '../ScheduleState.svelte';
+  import { modeDescription } from '../schedules';
   import Wordmark from '@/lib/ui/Wordmark.svelte';
-  import { ADDONS_URL, grantedPermissions, isFirefox, openExtensionDetails, requestHostAccess } from '@/platform/permissions';
+  import { ADDONS_URL, grantedPermissions, isFirefox, openExtensionDetails, requestHostAccess, requestSendingConsent } from '@/platform/permissions';
   import { formatClock, ui, useModel } from '../ui.svelte';
 
   const model = useModel();
@@ -21,7 +24,20 @@
   async function refreshIssues() {
     issues = SetupRequirements.missing(model.state.settings, await grantedPermissions());
   }
-  void refreshIssues();
+  // Also when the settings change (e.g. private windows ignored or warned about again).
+  $effect(() => {
+    void model.state.settings.ignorePrivateWindows;
+    void model.state.settings.protections;
+    void model.state.settings.alertChannels.length;
+    void refreshIssues();
+  });
+
+  /** "Ignore" on the private-window warning: only while unlocked, after a confirmation. */
+  let confirmIgnore = $state(false);
+  async function ignorePrivateWindows() {
+    confirmIgnore = false;
+    await ui.guarded(() => model.services.settings.setIgnorePrivateWindows(true));
+  }
 
   let expanded = $state<Set<number>>(new Set());
   function toggle(id: number) {
@@ -33,11 +49,6 @@
   const websites = $derived(model.rules.filter((r) => r.type === 'WEBSITE'));
   const singles = $derived(websites.filter((r) => r.groupId === null || !model.groups.some((g) => g.id === r.groupId)));
   const membersOf = (g: RuleGroup) => websites.filter((r) => r.groupId === g.id);
-
-  function limitText(limit: number | null, perGroup = false): string {
-    if (limit === null) return i18n.t('ruleAlwaysBlocked');
-    return perGroup ? i18n.t('groupLimitMinutes', limit) : i18n.t('ruleLimitMinutes', limit);
-  }
 
   function setRuleEnabled(rule: Rule, enabled: boolean) {
     void ui.guarded(() => repo.setEnabled(rule.id, enabled));
@@ -55,6 +66,9 @@
 
   async function allowHost() {
     if (await requestHostAccess()) await refreshIssues();
+  }
+  async function allowSending() {
+    if (await requestSendingConsent()) await refreshIssues();
   }
 </script>
 
@@ -79,7 +93,7 @@
       </div>
     {:else}
       <div class="status-head"><Icon name="lock" /><h2 class="title-m">{i18n.t('homeStatusProtectedTitle')}</h2></div>
-      <p class="body-m">{i18n.t('homeStatusProtectedBody')}</p>
+      <p class="body-m">{model.state.settings.onlyLooseningNeedsCode ? i18n.t('homeStatusProtectedBody') : i18n.t('homeStatusProtectedBodyAll')}</p>
       <div class="actions"><Button onclick={() => ui.open({ name: 'unlock' })}>{i18n.t('homeUnlock')}</Button></div>
     {/if}
   </section>
@@ -87,7 +101,7 @@
   <!-- Setup issues (required first, then recommendations) -->
   {#each issues as issue (issue)}
     <section class="issue" class:required={SETUP_ISSUE_REQUIRED[issue]}>
-      <div class="status-head"><Icon name="warning" /><h2 class="title-s">{issue === 'INCOGNITO_ACCESS' ? i18n.t('issueIncognitoTitle') : i18n.t('issueHostTitle')}</h2></div>
+      <div class="status-head"><Icon name="warning" /><h2 class="title-s">{issue === 'INCOGNITO_ACCESS' ? i18n.t('issueIncognitoTitle') : issue === 'SENDING_CONSENT' ? i18n.t('issueConsentTitle') : i18n.t('issueHostTitle')}</h2></div>
       {#if issue === 'INCOGNITO_ACCESS'}
         <p class="body-m">{i18n.t('issueIncognitoBody')}</p>
         <p class="body-m">
@@ -99,7 +113,11 @@
         </p>
         <div class="actions">
           <Button variant="tonal" icon="openInNew" onclick={openDetails}>{isFirefox ? i18n.t('issueOpenAddons') : i18n.t('issueOpenDetails')}</Button>
+          {#if model.isUnlocked}<Button variant="text" onclick={() => (confirmIgnore = true)}>{i18n.t('issueIgnore')}</Button>{/if}
         </div>
+      {:else if issue === 'SENDING_CONSENT'}
+        <p class="body-m">{i18n.t('issueConsentBody')}</p>
+        <div class="actions"><Button variant="tonal" onclick={allowSending}>{i18n.t('issueConsentAction')}</Button></div>
       {:else}
         <p class="body-m">{i18n.t('issueHostBody')}</p>
         <div class="actions"><Button variant="tonal" onclick={allowHost}>{i18n.t('issueHostAction')}</Button></div>
@@ -120,6 +138,7 @@
     <h2 class="section-title title-s">{i18n.t('homeGroups')}</h2>
     {#each model.groups as group (group.id)}
       {@const members = membersOf(group)}
+      {@const status = group.enabled ? model.scheduleStatus('group', group.id, group.scheduleId) : null}
       {@const open = expanded.has(group.id)}
       <div class="card" class:off={!group.enabled}>
         <div class="card-head">
@@ -128,7 +147,11 @@
           </button>
           <button class="card-main" onclick={() => toggle(group.id)}>
             <span class="title-m name">{group.name}</span>
-            {#if group.limitMinutesPerDay !== null && group.enabled}
+            {#if status}
+              <ScheduleState {status}>
+                {#snippet extra()}<span class="body-s muted">{i18n.t('groupMemberCount', members.length)}</span>{/snippet}
+              </ScheduleState>
+            {:else if group.limitMinutesPerDay !== null && group.scheduleId == null && group.enabled}
               <span class="usage-row">
                 <UsageBar usedMillis={model.usedMillis('group', group.id)} limitMinutes={group.limitMinutesPerDay} />
                 <span class="body-s muted">{i18n.t('groupMemberCount', members.length)}</span>
@@ -136,8 +159,8 @@
             {:else}
               <span class="body-m muted">
                 {group.enabled
-                  ? i18n.t('groupSummary', [limitText(group.limitMinutesPerDay, true), i18n.t('groupMemberCount', members.length)])
-                  : i18n.t('groupSummaryDisabled', [limitText(group.limitMinutesPerDay, true), i18n.t('groupMemberCount', members.length), i18n.t('ruleDisabled')])}
+                  ? i18n.t('groupSummary', [modeDescription(group.limitMinutesPerDay, group.scheduleId, model.schedules, true), i18n.t('groupMemberCount', members.length)])
+                  : i18n.t('groupSummaryDisabled', [modeDescription(group.limitMinutesPerDay, group.scheduleId, model.schedules, true), i18n.t('groupMemberCount', members.length), i18n.t('ruleDisabled')])}
               </span>
             {/if}
           </button>
@@ -168,16 +191,21 @@
     <h2 class="section-title title-s">{i18n.t('homeSingleRules')}</h2>
     <div class="card list">
       {#each singles as rule (rule.id)}
+        {@const status = rule.enabled ? model.scheduleStatus('rule', rule.id, rule.scheduleId) : null}
         <div class="rule" class:off={!rule.enabled}>
           <button class="rule-main" onclick={() => ui.open({ name: 'rule', ruleId: rule.id })}>
             <LetterIcon target={rule.target} />
             <span class="rule-text">
               <span class="body-l name">{rule.target}</span>
-              {#if rule.limitMinutesPerDay !== null && rule.enabled}
+              {#if status}
+                <ScheduleState {status} />
+              {:else if rule.limitMinutesPerDay !== null && rule.scheduleId == null && rule.enabled}
                 <UsageBar usedMillis={model.usedMillis('rule', rule.id)} limitMinutes={rule.limitMinutesPerDay} />
               {:else}
                 <span class="body-m muted">
-                  {rule.enabled ? limitText(rule.limitMinutesPerDay) : i18n.t('ruleSupportingDisabled', [limitText(rule.limitMinutesPerDay), i18n.t('ruleDisabled')])}
+                  {rule.enabled
+                    ? modeDescription(rule.limitMinutesPerDay, rule.scheduleId, model.schedules)
+                    : i18n.t('ruleSupportingDisabled', [modeDescription(rule.limitMinutesPerDay, rule.scheduleId, model.schedules), i18n.t('ruleDisabled')])}
                 </span>
               {/if}
             </span>
@@ -194,6 +222,16 @@
 <button class="fab label-l" onclick={() => ui.go({ name: 'add', groupId: null })}>
   <Icon name="add" />{i18n.t('homeAddRule')}
 </button>
+
+{#if confirmIgnore}
+  <Dialog title={i18n.t('ignorePrivateTitle')} icon="warning" onclose={() => (confirmIgnore = false)}>
+    <p>{i18n.t('ignorePrivateBody')}</p>
+    {#snippet actions()}
+      <Button variant="text" onclick={() => (confirmIgnore = false)}>{i18n.t('cancel')}</Button>
+      <Button variant="danger" onclick={ignorePrivateWindows}>{i18n.t('ignorePrivateConfirm')}</Button>
+    {/snippet}
+  </Dialog>
+{/if}
 
 <style>
   .top { display: flex; align-items: center; justify-content: space-between; padding: 12px 8px 4px 16px; color: var(--on-surface); }

@@ -5,13 +5,20 @@
   import Icon from './Icon.svelte';
   import type { IconName } from './icons';
 
-  let { title, icon, onclose, children, actions }: { title: string; icon?: IconName; onclose: () => void; children: Snippet; actions?: Snippet } = $props();
+  let {
+    title,
+    icon,
+    wide = false,
+    onclose,
+    children,
+    actions,
+  }: { title: string; icon?: IconName; wide?: boolean; onclose: () => void; children: Snippet; actions?: Snippet } = $props();
 </script>
 
 <svelte:window onkeydown={(e) => e.key === 'Escape' && onclose()} />
 
 <div class="scrim" role="presentation" onclick={(e) => e.target === e.currentTarget && onclose()}>
-  <div class="dialog" role="dialog" aria-modal="true" aria-label={title}>
+  <div class="dialog" class:wide role="dialog" aria-modal="true" aria-label={title}>
     {#if icon}<div class="icon"><Icon name={icon} /></div>{/if}
     <h2 class="headline" class:centered={icon}>{title}</h2>
     <div class="content body-m muted">{@render children()}</div>
@@ -26,6 +33,7 @@
     background: var(--surface-container-high); border-radius: var(--radius-xl); padding: 24px;
     --field-bg: var(--surface-container-high);
   }
+  .dialog.wide { max-width: 520px; }
   .icon { color: var(--secondary); display: grid; place-items: center; margin-bottom: 16px; }
   .headline { color: var(--on-surface); margin-bottom: 16px; }
   .centered { text-align: center; }

@@ -1,0 +1,163 @@
+{
+    "format": "lares-rules",
+    "groups": [
+        {
+            "name": "Social",
+            "limitMinutesPerDay": null,
+            "enabled": true,
+            "schedule": "School days"
+        },
+        {
+            "name": "Video",
+            "limitMinutesPerDay": 30,
+            "enabled": true,
+            "schedule": null
+        }
+    ],
+    "rules": [
+        {
+            "type": "WEBSITE",
+            "target": "youtube.com",
+            "limitMinutesPerDay": null,
+            "enabled": true,
+            "group": null,
+            "schedule": "School days"
+        },
+        {
+            "type": "WEBSITE",
+            "target": "instagram.com",
+            "limitMinutesPerDay": null,
+            "enabled": true,
+            "group": "Social",
+            "schedule": "School days"
+        },
+        {
+            "type": "WEBSITE",
+            "target": "twitch.tv",
+            "limitMinutesPerDay": 30,
+            "enabled": true,
+            "group": "Video",
+            "schedule": null
+        },
+        {
+            "type": "WEBSITE",
+            "target": "reddit.com",
+            "limitMinutesPerDay": null,
+            "enabled": true,
+            "group": null,
+            "schedule": null
+        },
+        {
+            "type": "WEBSITE",
+            "target": "news.ycombinator.com",
+            "limitMinutesPerDay": 15,
+            "enabled": true,
+            "group": null,
+            "schedule": null
+        },
+        {
+            "type": "WEBSITE",
+            "target": "youtube.com/shorts",
+            "limitMinutesPerDay": 5,
+            "enabled": false,
+            "group": null,
+            "schedule": null
+        },
+        {
+            "type": "APP",
+            "target": "com.example.app",
+            "limitMinutesPerDay": null,
+            "enabled": true,
+            "group": null,
+            "schedule": "Evenings"
+        },
+        {
+            "type": "WEBSITE",
+            "target": "tiktok.com",
+            "limitMinutesPerDay": null,
+            "enabled": true,
+            "group": null,
+            "schedule": "Evenings"
+        }
+    ],
+    "guardianTotp": "lares-totp-v1$fixed",
+    "schedules": [
+        {
+            "name": "School days",
+            "outside": "TIMER",
+            "outsideMinutes": 60,
+            "windows": [
+                {
+                    "id": 1,
+                    "day": 1,
+                    "startMinute": 480,
+                    "lengthMinutes": 360,
+                    "mode": "BLOCK",
+                    "minutes": 0,
+                    "shareGroup": null
+                },
+                {
+                    "id": 2,
+                    "day": 2,
+                    "startMinute": 900,
+                    "lengthMinutes": 60,
+                    "mode": "TIMER",
+                    "minutes": 20,
+                    "shareGroup": 1
+                },
+                {
+                    "id": 3,
+                    "day": 2,
+                    "startMinute": 1080,
+                    "lengthMinutes": 60,
+                    "mode": "TIMER",
+                    "minutes": 20,
+                    "shareGroup": 1
+                },
+                {
+                    "id": 4,
+                    "day": 5,
+                    "startMinute": 1320,
+                    "lengthMinutes": 540,
+                    "mode": "BLOCK",
+                    "minutes": 0,
+                    "shareGroup": null
+                },
+                {
+                    "id": 5,
+                    "day": 6,
+                    "startMinute": 840,
+                    "lengthMinutes": 240,
+                    "mode": "FREE",
+                    "minutes": 0,
+                    "shareGroup": null
+                }
+            ]
+        },
+        {
+            "name": "Evenings",
+            "outside": "BLOCK",
+            "outsideMinutes": 0,
+            "windows": [
+                {
+                    "id": 1,
+                    "day": 1,
+                    "startMinute": 1200,
+                    "lengthMinutes": 240,
+                    "mode": "TIMER",
+                    "minutes": 45,
+                    "shareGroup": null
+                },
+                {
+                    "id": 2,
+                    "day": 7,
+                    "startMinute": 600,
+                    "lengthMinutes": 120,
+                    "mode": "FREE",
+                    "minutes": 0,
+                    "shareGroup": null
+                }
+            ]
+        }
+    ]
+}

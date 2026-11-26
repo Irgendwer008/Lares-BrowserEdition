@@ -9,12 +9,13 @@ import {
   StorageGroupStore,
   StorageProtectionStore,
   StorageRuleStore,
+  StorageScheduleStore,
   StorageStateStore,
   StorageTamperLog,
   StorageUsageStore,
 } from '@/platform/storage';
 import { ProtectionMonitor, type StartKind } from '@/core/protection/protectionMonitor';
-import { grantedPermissions } from '@/platform/permissions';
+import { grantedPermissions, hasSendingConsent } from '@/platform/permissions';
 import { AlertChannelRepository } from '@/core/alerts/alertChannelRepository';
 import { AlertDelivery } from '@/core/alerts/alertDelivery';
 import { UnlockGate } from '@/core/data/unlockGate';
@@ -55,6 +56,7 @@ export default defineBackground(() => {
         new SessionSegmentStore(),
         new BrowserHost(),
         systemZone,
+        new StorageScheduleStore(),
       );
       const monitor = new ProtectionMonitor(clock, new StorageStateStore(), new StorageTamperLog(), new StorageProtectionStore(), {
         granted: grantedPermissions,
@@ -109,7 +111,7 @@ export default defineBackground(() => {
     const state = new StorageStateStore();
     const gate = new UnlockGate(state, { wallMillis: Date.now, elapsedMillis: () => 0, bootId: () => 0 }); // only reads, never checks
     const channels = new AlertChannelRepository(state, gate, new WebCryptoCipher());
-    delivery = new AlertDelivery(state, new StorageTamperLog(), channels, new NetworkAlertSender(), deviceLabel);
+    delivery = new AlertDelivery(state, new StorageTamperLog(), channels, new NetworkAlertSender(), deviceLabel, hasSendingConsent);
     return delivery;
   }
 
@@ -157,7 +159,10 @@ export default defineBackground(() => {
     void ensureTick().then(syncSoon);
   });
   browser.permissions.onRemoved.addListener(() => void checkProtection());
-  browser.permissions.onAdded.addListener(() => void checkProtection());
+  browser.permissions.onAdded.addListener(() => {
+    void checkProtection();
+    deliverAlerts(); // events waiting for the sending consent
+  });
   browser.alarms.onAlarm.addListener((alarm) => {
     if (alarm.name === ALERT_ALARM) deliverAlerts();
     else syncSoon();
@@ -181,13 +186,31 @@ export default defineBackground(() => {
   // Rules, settings or the unlock state changed (e.g. in the options page): apply right away.
   browser.storage.onChanged.addListener((changes, area) => {
     if (area !== 'local') return;
-    if (KEYS.rules in changes || KEYS.groups in changes || KEYS.appState in changes) syncSoon();
+    if (KEYS.rules in changes || KEYS.groups in changes || KEYS.schedules in changes || KEYS.appState in changes) syncSoon();
     // A new tamper event (also from the popup), or channels / "notify guardian" changed.
     if (KEYS.tamperEvents in changes || KEYS.appState in changes) deliverAlerts();
   });
 
-  browser.runtime.onMessage.addListener((message: BackgroundMessage, sender) => {
+  browser.runtime.onMessage.addListener((message: BackgroundMessage, sender, sendResponse: (response: boolean) => void) => {
+    if (message?.type === 'carryUsage') {
+      // A rule changed group (popup): move its used time along, then answer (true = done).
+      void setup()
+        .then(({ controller }) => controller.carryOver(message.ruleId, message.fromGroup, message.toGroup))
+        .then(() => sendResponse(true), (e) => {
+          console.error('Lares: carrying over usage failed', e);
+          sendResponse(false);
+        });
+      return true; // answer asynchronously (Chrome and Firefox)
+    }
     if (message?.type === 'sync') syncSoon();
+    else if (message?.type === 'reopenPopup') {
+      // Close the schedule editor's tab, then open the popup again – or Lares in a tab where the
+      // browser doesn't allow opening the popup from here.
+      void browser.tabs
+        .remove(message.tabId)
+        .then(() => browser.action.openPopup())
+        .catch(() => browser.tabs.create({ url: browser.runtime.getURL('/popup.html?tab=home') }));
+    }
     else if (message?.type === 'pageState' && sender.tab?.id !== undefined) {
       void PageStates.set(sender.tab.id, { visible: message.visible, pictureInPicture: message.pictureInPicture }).then(syncSoon);
     }

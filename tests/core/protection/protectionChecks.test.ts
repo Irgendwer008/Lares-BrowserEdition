@@ -10,7 +10,7 @@ const min = 60_000;
 describe('protection checks', () => {
   test('needed and granted permissions', () => {
     expect(PermissionWatch.needed(DEFAULT_SETTINGS)).toEqual(new Set(['HOST_ACCESS', 'INCOGNITO_ACCESS']));
-    expect(PermissionWatch.granted({ hostAccess: true, incognitoAccess: false })).toEqual(new Set(['HOST_ACCESS']));
+    expect(PermissionWatch.granted({ hostAccess: true, incognitoAccess: false, sendingConsent: true })).toEqual(new Set(['HOST_ACCESS']));
   });
 
   test('only losses of working permissions count', () => {

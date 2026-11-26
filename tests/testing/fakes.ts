@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { defaultAppState, type AppState, type SecretCipher, type StateStore, type Unsubscribe } from '@/core/data/appState';
 import type { GroupStore, RuleStore } from '@/core/data/ruleRepository';
+import type { ScheduleStore } from '@/core/data/scheduleRepository';
 import type { TamperEvent, TamperEventType, TamperLog } from '@/core/data/tamperLog';
 import type { Rule, RuleGroup } from '@/core/policy/rule';
+import type { Schedule } from '@/core/policy/schedule';
 import type { Clock } from '@/core/time/clock';
 import { base64Decode, base64Encode } from '@/core/unlock/bytes';
 
@@ -174,6 +176,37 @@ export class FakeGroupStore implements GroupStore {
   }
 
   subscribe(listener: (groups: readonly RuleGroup[]) => void): Unsubscribe {
+    return this.flow.subscribe(listener);
+  }
+}
+
+export class FakeScheduleStore implements ScheduleStore {
+  private readonly flow = new Observable<readonly Schedule[]>([]);
+  private nextId = 1;
+
+  async all(): Promise<Schedule[]> {
+    return [...this.flow.value];
+  }
+
+  async get(id: number): Promise<Schedule | null> {
+    return this.flow.value.find((s) => s.id === id) ?? null;
+  }
+
+  async insert(schedule: Schedule): Promise<number> {
+    const id = this.nextId++;
+    this.flow.set([...this.flow.value, { ...schedule, id }]);
+    return id;
+  }
+
+  async update(schedule: Schedule): Promise<void> {
+    this.flow.set(this.flow.value.map((s) => (s.id === schedule.id ? schedule : s)));
+  }
+
+  async delete(id: number): Promise<void> {
+    this.flow.set(this.flow.value.filter((s) => s.id !== id));
+  }
+
+  subscribe(listener: (schedules: readonly Schedule[]) => void): Unsubscribe {
     return this.flow.subscribe(listener);
   }
 }

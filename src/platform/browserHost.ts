@@ -17,7 +17,13 @@ export interface CountdownMessage {
 }
 
 /** Messages to the background script. */
-export type BackgroundMessage = { readonly type: 'sync' } | ({ readonly type: 'pageState' } & PageState);
+export type BackgroundMessage =
+  | { readonly type: 'sync' }
+  | ({ readonly type: 'pageState' } & PageState)
+  /** The schedule editor tab is done: close it and show Lares again. */
+  | { readonly type: 'reopenPopup'; readonly tabId: number }
+  /** A rule changed group: carry its used time along (answered with true when done). */
+  | { readonly type: 'carryUsage'; readonly ruleId: number; readonly fromGroup: number | null; readonly toGroup: number | null };
 
 const PAGE_STATES_KEY = 'pageStates';
 
@@ -48,6 +54,8 @@ export function blockPageUrl(info: BlockInfo): string {
   const params = new URLSearchParams({ url: info.url, reason: info.reason });
   if (info.subject !== null) params.set('subject', info.subject);
   if (info.resetAtMillis !== null) params.set('resetAt', String(info.resetAtMillis));
+  if (info.schedule) params.set('schedule', '1');
+  if (info.untilMillis !== null) params.set('until', String(info.untilMillis));
   return browser.runtime.getURL(`/blocked.html?${params}`);
 }
 

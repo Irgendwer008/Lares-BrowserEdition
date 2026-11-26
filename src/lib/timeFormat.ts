@@ -28,6 +28,26 @@ export function formatTime(date: Date, locale: string = uiLocale()): string {
   return timeFormat(locale).format(date);
 }
 
+/**
+ * When something is available again: the time if it's today, else with the weekday
+ * ("Mon 07:00") – Android shows the weekday when it isn't today too.
+ */
+export function formatUntil(instant: number, now: number = Date.now(), locale: string = uiLocale()): string {
+  const date = new Date(instant);
+  if (date.toDateString() === new Date(now).toDateString()) return formatTime(date, locale);
+  const weekday = new Intl.DateTimeFormat(locale, { weekday: 'short' }).format(date);
+  return `${weekday} ${formatTime(date, locale)}`;
+}
+
+/**
+ * The end of a time range (minutes after the start day's midnight, may go past it): midnight is
+ * "24:00" with a 24-hour clock ("until the end of the day"), otherwise like [formatMinuteOfDay].
+ */
+export function formatEndMinute(endMinute: number, locale: string = uiLocale()): string {
+  const m = endMinute % (24 * 60);
+  return m === 0 && endMinute > 0 && uses24h(locale) ? '24:00' : formatMinuteOfDay(m, locale);
+}
+
 /** "22:30" / "10:30 PM" for minutes after midnight. */
 export function formatMinuteOfDay(minuteOfDay: number, locale: string = uiLocale()): string {
   return formatTime(new Date(2000, 0, 1, Math.floor(minuteOfDay / 60), minuteOfDay % 60), locale);

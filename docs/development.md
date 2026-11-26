@@ -1,7 +1,8 @@
 # Development
 
 ## Requirements
-- Node.js 20 or newer (the dev container ships one).
+- Node.js 22 or newer (WXT needs it); releases are built with Node 26.13.1 / npm 11.20.0 (the dev
+  container ships them).
 - A browser to load the extension into: Firefox or a Firefox-based browser (Zen, LibreWolf …), or a
   Chromium-based one (Chrome, Brave, Edge …).
 
@@ -32,8 +33,11 @@ the dev container or not – the project folder is shared with the host.
 3. In `about:addons` → Lares → Permissions, allow access to all websites (needed for the countdown
    and for split view, see [Blocking](blocking.md)), and set "Run in Private Windows" to "Allow".
 
-Temporary add-ons are removed when the browser closes; load the zip again. A permanent install needs
-a signed add-on (addons.mozilla.org).
+Temporary add-ons are removed when the browser closes; load the zip again. Loading a new zip over the installed one is an update: the data (rules, guardian code) stays. Removing the
+add-on normally deletes its data – unless `extensions.webextensions.keepStorageOnUninstall` is `true`
+in `about:config`; then clear it from the add-on's console (`about:debugging` → Inspect):
+`await browser.storage.local.clear()`. A permanent install needs
+a signed add-on (addons.mozilla.org, see [Publishing on addons.mozilla.org](amo-submission.md)).
 
 **Flatpak browsers** (Zen from Flathub): the file picker only grants access to the one file that was
 picked, so loading `manifest.json` from a folder fails with "NS_ERROR_FILE_NOT_FOUND". Either load
@@ -90,6 +94,17 @@ Rules files were checked in both directions with the Android app's own code (202
 - **Browser → Android:** a browser export (group, limits, a disabled rule, a path rule, the
   authenticator package) was imported by the Android app's `BackupCodec.decode` +
   `RuleRepository.importBackup`; all rules arrived and `TotpTransfer.open` returned the secret.
+- **Schedules (Android 1.2, a61725b), 2026-11-25:** `tests/fixtures/android-export-1.2.json` (a
+  schedule with a timer, a window across midnight and a free window, used by a website and an app
+  rule) imports and exports back identically; a browser export with a schedule (shared timers, a
+  window across midnight, an "outside" timer, used by a rule and a group) was imported by Android's
+  code with identical windows and references.
+- **Byte-identical export:** `tests/fixtures/android-export-1.2-full.json` was written by the
+  Android app's code from a data set covering the whole format (schedules with every window type,
+  shared timers, a window across midnight, an "outside" timer; groups with a schedule and with a
+  limit; always-blocked, limited, disabled, path, schedule, group-member and app rules; the
+  authenticator field). `androidInterop.test.ts` builds the same data with the browser's code and
+  requires a byte-identical export – any format drift on either side fails this test.
 
 To repeat the second check: export from the browser, then in the Android project decode the file
 with `BackupCodec.decode`, import it into `RuleRepository` with the test fakes, and open

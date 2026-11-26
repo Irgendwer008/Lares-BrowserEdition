@@ -38,6 +38,21 @@ chat ID" ask for access to that one server; Telegram, ntfy and Matrix also accep
 requests without it. Saving a channel never asks – in Firefox a permission prompt can close the
 popup. If a test fails because the browser blocked the request, the editor says so.
 
+### Firefox: consent to send data
+Mozilla counts sending data out of the browser as data transmission, also to services the user set
+up. The manifest declares `data_collection_permissions: { required: ['none'], optional:
+['technicalAndInteraction'] }` (browser / OS name and what happened to Lares; no websites, no URLs)
+and `strict_min_version: 140` (Firefox's built-in consent).
+- The user agrees in the install prompt, with "Send test message" / "Detect chat ID" (one prompt
+  together with the server access), or with "Agree" on the main screen, which warns while
+  notifications are on with a channel but the consent is missing (`SetupIssue` `SENDING_CONSENT`).
+- Without the consent nothing is sent (`AlertDelivery` asks `hasSendingConsent()`); pending events
+  wait and go out when the consent is given (`permissions.onAdded`). Everything else works without
+  it, as Mozilla requires.
+- Withdrawing the consent can't be reported to the guardian (that would need sending) – the main
+  screen shows the warning instead.
+- Chrome has no such consent: `hasSendingConsent()` is always true there.
+
 ## Events
 Repeated wrong guardian code (3rd wrong code, then every 5th), use of the recovery code, Lares turned
 off (with minutes), website or private-window access lost, clock set forward / back (minutes), time
@@ -45,6 +60,5 @@ zone changed – see [Unlock & security](unlock-and-security.md#tamper-detection
 
 ## Privacy
 A message contains the event, its time and the browser / operating system name. It goes only to the
-services the guardian set up. Firefox's `data_collection_permissions` declares `none`, since nothing
-goes to the developers; whether user-configured notification services need a declaration should be
-checked before publishing on addons.mozilla.org.
+services the guardian set up – in Firefox only with the user's consent (see above). Nothing goes to
+the developers.

@@ -84,3 +84,17 @@ test('without channels events are dropped', async () => {
   expect(await delivery.deliver()).toBe(true);
   expect(await log.undelivered()).toEqual([]);
 });
+
+test('without the sending consent nothing goes out – the events wait for it', async () => {
+  let consent = false;
+  delivery = new AlertDelivery(store, log, channels, sender, async () => 'Firefox on Linux', async () => consent);
+  await channels.add(telegram('1'));
+  await log.record('RECOVERY_CODE_USED');
+  expect(await delivery.deliver()).toBe(true); // no retries while waiting
+  expect(sender.sent).toEqual([]);
+  expect(await log.undelivered()).toHaveLength(1);
+  consent = true;
+  expect(await delivery.deliver()).toBe(true);
+  expect(sender.sent.map((s) => s.to)).toEqual(['1']);
+  expect(await log.undelivered()).toEqual([]);
+});

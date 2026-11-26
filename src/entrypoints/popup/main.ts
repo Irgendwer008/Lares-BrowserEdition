@@ -21,6 +21,13 @@ async function start() {
   setModel(model);
   if (params.get('tab') === 'settings') ui.go({ name: 'settings' });
   ui.startWithRestore = params.get('tab') === 'restore';
+  ui.inTab = inTab;
+  if (!inTab) document.documentElement.classList.add('popup');
+  if (params.get('tab') === 'schedule') {
+    ui.scheduleTabDirect = true;
+    const id = params.get('id');
+    ui.go({ name: 'scheduleEditor', scheduleId: id === null ? null : Number(id) });
+  }
   // Fresh usage numbers when the popup opens.
   void browser.runtime.sendMessage({ type: 'sync' }).catch(() => {});
   mount(App, { target: document.getElementById('app')!, props: { inTab } });

@@ -28,8 +28,9 @@ export const WATCHED_PERMISSION_EVENT: Readonly<Record<WatchedPermission, Tamper
 
 export const PermissionWatch = {
   /** What the current settings need (same rules as SetupRequirements: always both in the browser). */
-  needed(_settings: AppSettings): Set<WatchedPermission> {
-    return new Set<WatchedPermission>(['HOST_ACCESS', 'INCOGNITO_ACCESS']);
+  needed(settings: AppSettings): Set<WatchedPermission> {
+    // Private windows ignored by the guardian: losing that access isn't reported.
+    return new Set<WatchedPermission>(settings.ignorePrivateWindows ? ['HOST_ACCESS'] : ['HOST_ACCESS', 'INCOGNITO_ACCESS']);
   },
 
   granted(granted: GrantedPermissions): Set<WatchedPermission> {

@@ -9,6 +9,8 @@
   import SettingsScreen from './screens/SettingsScreen.svelte';
   import LicensesScreen from './screens/LicensesScreen.svelte';
   import PrivacyScreen from './screens/PrivacyScreen.svelte';
+  import SchedulesScreen from './screens/SchedulesScreen.svelte';
+  import ScheduleEditorScreen from './screens/ScheduleEditorScreen.svelte';
   import ChannelScreen from './screens/ChannelScreen.svelte';
   import UnlockDialog from './dialogs/UnlockDialog.svelte';
   import PauseDialog from './dialogs/PauseDialog.svelte';
@@ -23,7 +25,7 @@
   );
 </script>
 
-<main class:tab={inTab}>
+<main class:tab={inTab} class:wide={inTab && ui.screen.name === 'scheduleEditor'}>
   {#if !model.loaded}
     <div></div>
   {:else if setupMode}
@@ -34,6 +36,10 @@
     {#key ui.screen.groupId}<AddRuleScreen groupId={ui.screen.groupId} />{/key}
   {:else if ui.screen.name === 'channel'}
     {#key ui.screen.channelId}<ChannelScreen channelId={ui.screen.channelId} />{/key}
+  {:else if ui.screen.name === 'schedules'}
+    <SchedulesScreen />
+  {:else if ui.screen.name === 'scheduleEditor'}
+    {#key ui.screen.scheduleId}<ScheduleEditorScreen scheduleId={ui.screen.scheduleId} />{/key}
   {:else if ui.screen.name === 'privacy'}
     <PrivacyScreen />
   {:else if ui.screen.name === 'licenses'}
@@ -65,8 +71,14 @@
 {/if}
 
 <style>
-  main { width: 380px; min-height: 480px; }
+  /*
+   * The toolbar popup: everything a bit smaller (zoom) and wider, so more fits. Browsers allow
+   * popups up to 800 × 600 px; 470 px × 0.9 = 423 px wide. Tabs keep the browser's own zoom.
+   */
+  :global(html.popup) { zoom: 0.9; --ui-zoom: 0.9; }
+  main { width: 470px; min-height: 480px; }
   main.tab { width: auto; max-width: 480px; margin: 0 auto; }
+  main.wide { max-width: 1100px; }
   .snackbar {
     position: fixed; left: 12px; right: 12px; bottom: 84px; z-index: 20; padding: 14px 16px;
     background: var(--inverse-surface); color: var(--inverse-on-surface); border-radius: 4px;

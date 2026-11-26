@@ -13,7 +13,7 @@
   import TopBar from '@/lib/ui/TopBar.svelte';
   import { channelOrigin, deviceLabel, NetworkAlertSender } from '@/platform/networkAlertSender';
   import { uiLocale } from '@/lib/timeFormat';
-  import { grantedPermissions } from '@/platform/permissions';
+  import { grantedPermissions, hasSendingConsent, requestSendingConsent } from '@/platform/permissions';
   import { ui, useModel } from '../ui.svelte';
 
   let { channelId }: { channelId: string | null } = $props();
@@ -64,14 +64,21 @@
   }
 
   /**
-   * Asks the browser for access to a server (must start right in the click handler – Firefox only
-   * allows permission requests directly from a user action). Skipped with access to all websites.
+   * Asks the browser for access to a server and – in Firefox – for the consent to send data (must
+   * start right in the click handler – Firefox only allows permission requests directly from a user
+   * action). Server access is skipped with access to all websites.
    * Without access the request may still work if the server allows cross-origin requests (Telegram,
    * ntfy and Matrix do). Saving never asks: in Firefox the prompt can close the popup.
    */
   function requestAccess(origin: string | null): Promise<boolean> {
-    if (allSites || origin === null) return Promise.resolve(true);
-    return browser.permissions.request({ origins: [origin] }).catch(() => false);
+    return requestSendingConsent(allSites ? null : origin);
+  }
+
+  /** Sending needs the consent (Firefox) – false and a message without it. */
+  async function consented(): Promise<boolean> {
+    if (await hasSendingConsent()) return true;
+    message = { text: i18n.t('channelConsentMissing'), error: true };
+    return false;
   }
 
   async function run(action: () => Promise<void>) {
@@ -99,6 +106,7 @@
     const access = requestAccess(channelOrigin(d));
     void run(async () => {
       await access;
+      if (!(await consented())) return;
       try {
         const { title, text } = AlertMessages.test(d.language, await deviceLabel());
         await sender.send(d, title, text);
@@ -113,6 +121,7 @@
     const access = requestAccess('https://api.telegram.org/*');
     void run(async () => {
       await access;
+      if (!(await consented())) return;
       try {
         draft = { ...draft, address: await sender.detectTelegramChatId(draft.secret) };
       } catch (e) {

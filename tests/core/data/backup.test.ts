@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { describe, expect, test } from 'vitest';
 import { defaultAppState } from '@/core/data/appState';
-import { BackupCodec, backupFile, backupGroup, backupRule } from '@/core/data/backup';
+import { BackupCodec, backupFile, backupGroup, backupRule, backupSchedule } from '@/core/data/backup';
 import { RuleRepository } from '@/core/data/ruleRepository';
 import { UnlockGate } from '@/core/data/unlockGate';
+import { scheduleWindow } from '@/core/policy/schedule';
 import { FakeClock, FakeGroupStore, FakeRuleStore, FakeStateStore } from '../../testing/fakes';
 
 describe('Backup', () => {
-  const state = new FakeStateStore(defaultAppState({ unlock: { method: 'PASSWORD', passwordHash: 'x' }, settings: { setupComplete: true } }));
+  const state = new FakeStateStore(defaultAppState({ unlock: { method: 'PASSWORD', passwordHash: 'x' }, settings: { setupComplete: true, onlyLooseningNeedsCode: true } }));
   const gate = new UnlockGate(state, new FakeClock());
 
   function newRepo(): [RuleRepository, FakeRuleStore] {
@@ -33,11 +34,45 @@ describe('Backup', () => {
     const json = BackupCodec.encode(backupFile({ groups: [backupGroup('Social', { limitMinutesPerDay: 30 })], rules: [backupRule('WEBSITE', 'reddit.com', { group: 'Social' })] }));
     expect(JSON.parse(json)).toEqual({
       format: 'lares-rules',
-      groups: [{ name: 'Social', limitMinutesPerDay: 30, enabled: true }],
-      rules: [{ type: 'WEBSITE', target: 'reddit.com', limitMinutesPerDay: null, enabled: true, group: 'Social' }],
+      groups: [{ name: 'Social', limitMinutesPerDay: 30, enabled: true, schedule: null }],
+      rules: [{ type: 'WEBSITE', target: 'reddit.com', limitMinutesPerDay: null, enabled: true, group: 'Social', schedule: null }],
       guardianTotp: null,
+      schedules: [],
     });
     expect(json.startsWith('{\n    "format": "lares-rules",')).toBe(true);
+  });
+
+  test('schedules in the JSON match the Android export', () => {
+    const json = BackupCodec.encode(
+      backupFile({
+        groups: [backupGroup('Social', { schedule: 'School' })],
+        rules: [backupRule('WEBSITE', 'reddit.com', { schedule: 'School' })],
+        schedules: [backupSchedule('School', { outside: 'TIMER', outsideMinutes: 60, windows: [scheduleWindow(1, 1, 540, 480, 'BLOCK'), scheduleWindow(2, 2, 960, 60, 'TIMER', 15, 1)] })],
+      }),
+    );
+    expect(JSON.parse(json)).toEqual({
+      format: 'lares-rules',
+      groups: [{ name: 'Social', limitMinutesPerDay: null, enabled: true, schedule: 'School' }],
+      rules: [{ type: 'WEBSITE', target: 'reddit.com', limitMinutesPerDay: null, enabled: true, group: null, schedule: 'School' }],
+      guardianTotp: null,
+      schedules: [
+        {
+          name: 'School',
+          outside: 'TIMER',
+          outsideMinutes: 60,
+          windows: [
+            { id: 1, day: 1, startMinute: 540, lengthMinutes: 480, mode: 'BLOCK', minutes: 0, shareGroup: null },
+            { id: 2, day: 2, startMinute: 960, lengthMinutes: 60, mode: 'TIMER', minutes: 15, shareGroup: 1 },
+          ],
+        },
+      ],
+    });
+    expect(BackupCodec.decode(json)).toEqual(JSON.parse(json));
+    // kotlinx defaults: outside BLOCK, minutes 0, shareGroup null.
+    const minimal = BackupCodec.decode('{"schedules":[{"name":"x","windows":[{"id":1,"day":3,"startMinute":0,"lengthMinutes":30,"mode":"FREE"}]}]}');
+    expect(minimal.schedules).toEqual([backupSchedule('x', { windows: [scheduleWindow(1, 3, 0, 30, 'FREE')] })]);
+    expect(() => BackupCodec.decode('{"schedules":[{"name":"x","outside":"MAYBE"}]}')).toThrow();
+    expect(() => BackupCodec.decode('{"schedules":[{"name":"x","windows":[{"id":1}]}]}')).toThrow();
   });
 
   test('decodes an Android export with defaults omitted and unknown keys', () => {

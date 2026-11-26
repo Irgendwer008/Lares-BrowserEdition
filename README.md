@@ -8,13 +8,18 @@ and Firefox. You choose websites to block, always or after a daily time limit. A
 is always possible; removing or loosening them needs a code that only a trusted person – your
 **guardian** – knows.
 
+Disclaimer: This extension would not have been possible without the use of AI. While everything
+generated was checked over, there may still be bugs hidden in the code. If you find any, feel free to
+open an issue [here](https://github.com/Irgendwer008/Lares-BrowserEdition/issues), if there isn't
+already one for your bug!
+
 > **Status:** in development (0.1.0). See [docs/roadmap.md](docs/roadmap.md).
 
 Documentation: [docs/](docs/README.md) – development, architecture, blocking, security, UI,
 localization, decisions.
 
 ## Development
-Requirements: Node.js 20 or newer.
+Requirements: Node.js 22 or newer (built and tested with Node 26.13 / npm 11.20).
 
 ```sh
 npm install

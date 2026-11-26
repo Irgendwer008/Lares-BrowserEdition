@@ -2,7 +2,8 @@
 
 Browser-specific decisions and their reasons. Product decisions shared with the Android app (tighten
 free / loosen with code, groups, templates, recovery code, 10-minute unlocked mode, waiting times …)
-are in the Android repo's `docs/decisions.md` and apply here unchanged.
+are in the Android repo's `docs/decisions.md` and apply here unchanged (including 1.2: schedules,
+every rule change needs the code by default).
 
 ## Platform
 | Decision | Reason |
@@ -22,7 +23,10 @@ are in the Android repo's `docs/decisions.md` and apply here unchanged.
 | Split view: every visible tab counts, in one step | Same as Android's split screen / picture-in-picture handling |
 | Redirect to an extension block page; incognito tabs in Chrome are closed instead | Clear reason and next steps like Android's block screen; Chrome can't show extension pages in incognito |
 | Check `onBeforeNavigate` in addition to syncs | Blocked sites never flash |
-| Usage period start backdated when tracking starts late | Otherwise the next reset comes too late (bug in the Android app) |
+| Clock anchor once per browser session (like Android 1.2), not per period | A period first noticed late (browser closed at the reset time) still ends on time; setting the clock forward still can't end it early |
+| Schedules (Android 1.2) ported unchanged: named, shared by rules / groups, every change needs the code, unknown schedule blocks | Same product on both devices; schedules move in the backup file |
+| Window budgets are carried into the next period's usage snapshot and dropped two days after the window | The browser keeps usage as one snapshot per period; a window across the reset must keep its budget |
+| Next check at the next schedule segment change (also with no page visible) | No 1 s loop: background tabs must be blocked when a full-block window starts |
 | Media with sound and picture-in-picture count, also in the background / with another program in front | Like Android counting picture-in-picture; music or videos in the background use up the limit instead of running for free. Muted media in background tabs doesn't count – sites autoplay silent previews |
 | Website access only needed for countdown and split view | Blocking itself works with the `tabs` permission; fewer required permissions in Firefox |
 
