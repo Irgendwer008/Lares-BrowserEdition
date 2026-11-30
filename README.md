@@ -13,7 +13,7 @@ generated was checked over, there may still be bugs hidden in the code. If you f
 open an issue [here](https://github.com/Irgendwer008/Lares-BrowserEdition/issues), if there isn't
 already one for your bug!
 
-> **Status:** in development (0.1.0). See [docs/roadmap.md](docs/roadmap.md).
+> **Status:** version 1.0.0 – the first release. See [docs/roadmap.md](docs/roadmap.md).
 
 Documentation: [docs/](docs/README.md) – development, architecture, blocking, security, UI,
 localization, decisions.

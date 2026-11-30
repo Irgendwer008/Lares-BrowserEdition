@@ -15,7 +15,7 @@ npm install            # downloads the libraries into node_modules/ (not committ
 |---|---|
 | `npm run dev` / `npm run dev:firefox` | Development build into `.output/chrome-mv3-dev` / `.output/firefox-mv3-dev`, rebuilt on every change |
 | `npm run build` / `npm run build:firefox` | Production build into `.output/chrome-mv3` / `.output/firefox-mv3` |
-| `npm run zip` / `npm run zip:firefox` | Store packages, e.g. `.output/lares-browser-0.1.0-firefox.zip` |
+| `npm run zip` / `npm run zip:firefox` | Store packages, e.g. `.output/lares-browser-1.0.0-firefox.zip` |
 | `npm test` | Unit tests (Vitest), once; `npm run test:watch` re-runs on changes |
 | `npm run check` | Type check of all `.ts` and `.svelte` files |
 | `npx web-ext lint -s .output/firefox-mv3` | Mozilla's add-on linter (what addons.mozilla.org checks) |

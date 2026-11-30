@@ -24,6 +24,8 @@ spec. These pages describe the browser edition and where it differs.
 | [Privacy policy](privacy-policy.md) | What is stored, what is read and why, what is sent – for users and store listings |
 
 ## Status
-Version 0.1.0, in development. Blocking, daily limits, groups, templates, guardian code
-(password / authenticator), recovery code, unlocked mode, pause, settings and rules export / import
-and guardian notifications work. Tamper detection is not built yet – see [roadmap](roadmap.md).
+Version 1.0.0, the first release – feature parity with the Android app up to its version 1.2
+(minus Android-only features): blocking always, after a daily limit or by a schedule, groups,
+templates, guardian code (password / authenticator), recovery code, unlocked mode, pause, settings,
+rules export / import (Android-compatible), guardian notifications and tamper detection. See
+[roadmap](roadmap.md).

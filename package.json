@@ -1,6 +1,6 @@
 {
   "name": "lares-browser",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "private": true,
   "description": "Blocks distracting websites – loosening needs a guardian code.",
   "license": "GPL-3.0-or-later",

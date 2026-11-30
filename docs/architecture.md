@@ -62,7 +62,7 @@ Same as Android (see its architecture doc), with browser changes:
 |---|---|---|
 | `storage.local` | `appState` | settings, unlock state (hashes, encrypted TOTP secret), tracked period |
 | | `rules`, `groups` | `{ nextId, items }` tables |
-| | `schedules` (planned; `ScheduleStore` in core, platform implementation pending) | `{ nextId, items }` table |
+| | `schedules` | `{ nextId, items }` table |
 | | `usage` | usage of the current period |
 | | `tamperEvents` | tamper log (events for guardian notifications) |
 | | `lastBootId` | last browser-session id |

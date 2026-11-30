@@ -100,7 +100,7 @@ off – it's reported once it runs again. Enforced installation (above) prevents
 
 ### Known weaknesses
 - The monotonic clock can be advanced by setting the system clock forward while the background
-  script is suspended; this can shorten a wrong-code waiting time. Clock-change detection (planned)
-  reports it to the guardian.
+  script is suspended; this can shorten a wrong-code waiting time. Clock-change detection only
+  notices it while the background script runs (see above).
 - The device key is software-only; a user with access to the browser profile and dev tools could use
   it, but would still need the guardian code to loosen anything through Lares.
