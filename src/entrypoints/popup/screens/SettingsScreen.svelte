@@ -15,6 +15,8 @@
   import TimeField from '@/lib/ui/TimeField.svelte';
   import { formatMinuteOfDay } from '@/lib/timeFormat';
   import { ui, useModel } from '../ui.svelte';
+  import { keepChannel } from '../channelDraft';
+  import { hasSendingConsent, requestSendingConsent } from '@/platform/permissions';
 
   let { inTab }: { inTab: boolean } = $props();
   const model = useModel();
@@ -33,6 +35,19 @@
   let totpTakeOver = $state<string | null>(null);
   const currentMethod = $derived(model.state.unlock.method === 'TOTP' ? i18n.t('setupMethodTotpTitle') : i18n.t('setupMethodPasswordTitle'));
   const alertsOn = $derived(settings.protections.includes('GUARDIAN_ALERTS'));
+
+  /** Firefox's consent to send data – asked when adding a channel, before anything is typed. */
+  let sendingConsent = true;
+  void hasSendingConsent().then((ok) => (sendingConsent = ok));
+
+  function addChannel() {
+    if (!sendingConsent) {
+      // The prompt may close the popup: reopening it continues in the (empty) editor.
+      void keepChannel({ channelId: null, draft: null, asked: true });
+      void requestSendingConsent().then((ok) => (sendingConsent = ok));
+    }
+    ui.go({ name: 'channel', channelId: null });
+  }
 
   const channelName = (type: ChannelType) =>
     type === 'TELEGRAM' ? i18n.t('channelTelegram') : type === 'NTFY' ? i18n.t('channelNtfy') : type === 'WEBHOOK' ? i18n.t('channelWebhook') : i18n.t('channelMatrix');
@@ -205,7 +220,7 @@
     {#each settings.alertChannels as channel (channel.id)}
       {@render row('send', channelName(channel.type), channelSummary(channel), () => ui.whenUnlocked(model.isUnlocked, () => ui.go({ name: 'channel', channelId: channel.id })))}
     {/each}
-    <div class="note"><Button variant="tonal" icon="add" onclick={() => ui.go({ name: 'channel', channelId: null })}>{i18n.t('channelsAdd')}</Button></div>
+    <div class="note"><Button variant="tonal" icon="add" onclick={addChannel}>{i18n.t('channelsAdd')}</Button></div>
     {#if settings.alertChannels.length > 0}<p class="note body-s muted">{i18n.t('channelEditHint')}</p>{/if}
   {/if}
 

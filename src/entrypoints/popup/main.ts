@@ -3,6 +3,7 @@ import { mount } from 'svelte';
 import App from './App.svelte';
 import { createServices, LaresModel } from '@/lib/app.svelte';
 import { setModel, ui } from './ui.svelte';
+import { pendingChannel } from './channelDraft';
 import '@/lib/theme.css';
 
 /** Shows unexpected errors in the UI instead of a blank popup. */
@@ -23,6 +24,12 @@ async function start() {
   ui.startWithRestore = params.get('tab') === 'restore';
   ui.inTab = inTab;
   if (!inTab) document.documentElement.classList.add('popup');
+  // Back into the channel editor if a permission prompt closed the popup a moment ago.
+  const pending = inTab ? null : await pendingChannel();
+  if (pending) {
+    ui.go({ name: 'settings' });
+    ui.go({ name: 'channel', channelId: pending.channelId, pending });
+  }
   if (params.get('tab') === 'schedule') {
     ui.scheduleTabDirect = true;
     const id = params.get('id');

@@ -70,6 +70,9 @@ Zen (or Firefox) before every release. Use a **separate profile** (`about:profil
 - [ ] Data consent: `about:addons` → Lares → Permissions → turn off the data sharing ("technical and
       interaction data") → the main screen warns "Guardian notifications can't be sent"; a wrong
       code 3× sends nothing. "Agree" → the waiting message arrives.
+- [ ] Without the consent: "Add notification channel" asks for it first. Type a channel, "Send test
+      message" (consent or server access prompt closes the popup) → reopening Lares shows the editor
+      with everything typed so far.
 
 ## 7. Import / export
 - [ ] Export rules → the file downloads. Import a phone export (Settings → Import, opens in a

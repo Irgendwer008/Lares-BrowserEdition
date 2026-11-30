@@ -15,16 +15,18 @@
   import { uiLocale } from '@/lib/timeFormat';
   import { grantedPermissions, hasSendingConsent, requestSendingConsent } from '@/platform/permissions';
   import { ui, useModel } from '../ui.svelte';
+  import { forgetChannel, keepChannel, type PendingChannel } from '../channelDraft';
 
-  let { channelId }: { channelId: string | null } = $props();
+  let { channelId, pending }: { channelId: string | null; pending?: PendingChannel } = $props();
   const model = useModel();
   const repo = model.services.channels;
   const sender = new NetworkAlertSender();
 
   const defaultLanguage = ALERT_LANGUAGES.find((l) => uiLocale().toLowerCase().startsWith(l)) ?? 'en';
-  let draft = $state<ChannelDraft>(emptyDraft('TELEGRAM', defaultLanguage));
   // svelte-ignore state_referenced_locally
-  let loaded = $state(channelId === null);
+  let draft = $state<ChannelDraft>(pending?.draft ?? emptyDraft('TELEGRAM', defaultLanguage));
+  // svelte-ignore state_referenced_locally
+  let loaded = $state(channelId === null || !!pending?.draft);
   let busy = $state(false);
   let message = $state<{ text: string; error: boolean } | null>(null);
 
@@ -33,11 +35,31 @@
   void grantedPermissions().then((g) => (allSites = g.hostAccess));
 
   // svelte-ignore state_referenced_locally
-  if (channelId !== null) {
+  if (channelId !== null && !pending?.draft) {
     void repo.get(channelId).then(async (config) => {
       if (config) draft = await repo.draftOf(config);
       loaded = true;
     });
+  }
+
+  // Continuing after a permission prompt closed the popup: say what to do next.
+  // svelte-ignore state_referenced_locally
+  if (pending?.asked && pending.draft) {
+    void hasSendingConsent().then((ok) => {
+      if (ok) message = { text: i18n.t('channelConsentGiven'), error: false };
+    });
+  }
+
+  // Keep the input while the editor is open (Firefox closes the popup for permission prompts).
+  $effect(() => {
+    const snapshot = JSON.stringify(draft);
+    if (loaded) void keepChannel({ channelId, draft: JSON.parse(snapshot), asked: false });
+  });
+
+  /** Leaves the editor: the kept input isn't needed any more. */
+  function leave() {
+    void forgetChannel();
+    ui.go({ name: 'settings' });
   }
 
   const typeName: Record<ChannelType, () => string> = {
@@ -71,6 +93,8 @@
    * ntfy and Matrix do). Saving never asks: in Firefox the prompt can close the popup.
    */
   function requestAccess(origin: string | null): Promise<boolean> {
+    // The prompt may close the popup – remember that it was opened (storage write starts right away).
+    void keepChannel({ channelId, draft: JSON.parse(JSON.stringify(draft)), asked: true });
     return requestSendingConsent(allSites ? null : origin);
   }
 
@@ -147,16 +171,16 @@
         if (channelId === null) await repo.add(d);
         else await repo.update(channelId, d);
       });
-      if (ok) ui.go({ name: 'settings' });
+      if (ok) leave();
     });
   }
 
   async function remove() {
-    if (channelId !== null && (await ui.guarded(() => repo.remove(channelId)))) ui.go({ name: 'settings' });
+    if (channelId !== null && (await ui.guarded(() => repo.remove(channelId)))) leave();
   }
 </script>
 
-<TopBar title={channelId === null ? i18n.t('channelAddTitle') : i18n.t('channelEditTitle')} onback={() => ui.go({ name: 'settings' })} />
+<TopBar title={channelId === null ? i18n.t('channelAddTitle') : i18n.t('channelEditTitle')} onback={leave} />
 
 {#if loaded}
   <div class="content">

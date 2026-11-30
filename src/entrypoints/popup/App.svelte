@@ -35,7 +35,7 @@
   {:else if ui.screen.name === 'add'}
     {#key ui.screen.groupId}<AddRuleScreen groupId={ui.screen.groupId} />{/key}
   {:else if ui.screen.name === 'channel'}
-    {#key ui.screen.channelId}<ChannelScreen channelId={ui.screen.channelId} />{/key}
+    {#key ui.screen.channelId}<ChannelScreen channelId={ui.screen.channelId} pending={ui.screen.pending} />{/key}
   {:else if ui.screen.name === 'schedules'}
     <SchedulesScreen />
   {:else if ui.screen.name === 'scheduleEditor'}

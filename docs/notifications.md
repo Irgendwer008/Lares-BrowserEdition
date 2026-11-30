@@ -38,13 +38,20 @@ chat ID" ask for access to that one server; Telegram, ntfy and Matrix also accep
 requests without it. Saving a channel never asks – in Firefox a permission prompt can close the
 popup. If a test fails because the browser blocked the request, the editor says so.
 
+Firefox shows permission prompts below the popup and closes the popup when the prompt is answered.
+So the editor keeps its unsaved input in `storage.session` (`popup/channelDraft.ts`: in memory,
+cleared on browser restart, not readable by web pages) while it's open; reopening the popup within
+15 minutes goes straight back into the editor, with "Sending is allowed now – try again" after a
+prompt. Leaving the editor (back, save, delete) forgets the input.
+
 ### Firefox: consent to send data
 Mozilla counts sending data out of the browser as data transmission, also to services the user set
 up. The manifest declares `data_collection_permissions: { required: ['none'], optional:
 ['technicalAndInteraction'] }` (browser / OS name and what happened to Lares; no websites, no URLs)
 and `strict_min_version: 140` (Firefox's built-in consent).
-- The user agrees in the install prompt, with "Send test message" / "Detect chat ID" (one prompt
-  together with the server access), or with "Agree" on the main screen, which warns while
+- The user agrees in the install prompt, with "Add notification channel" (asked before anything is
+  typed), with "Send test message" / "Detect chat ID" (one prompt together with the server access),
+  or with "Agree" on the main screen, which warns while
   notifications are on with a channel but the consent is missing (`SetupIssue` `SENDING_CONSENT`).
 - Without the consent nothing is sent (`AlertDelivery` asks `hasSendingConsent()`); pending events
   wait and go out when the consent is given (`permissions.onAdded`). Everything else works without

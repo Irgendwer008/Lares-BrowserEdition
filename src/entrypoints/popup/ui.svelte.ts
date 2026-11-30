@@ -2,6 +2,7 @@
 import { i18n } from '#i18n';
 import { CodeRequiredError } from '@/core/data/appState';
 import type { LaresModel } from '@/lib/app.svelte';
+import type { PendingChannel } from './channelDraft';
 
 export type Screen =
   | { name: 'home' }
@@ -12,7 +13,8 @@ export type Screen =
   | { name: 'privacy' }
   | { name: 'schedules' }
   | { name: 'scheduleEditor'; scheduleId: number | null }
-  | { name: 'channel'; channelId: string | null };
+  /** `pending`: unsaved input to continue with (the popup was closed by a permission prompt). */
+  | { name: 'channel'; channelId: string | null; pending?: PendingChannel };
 
 export type Dialog =
   | { name: 'unlock' }
